@@ -1,0 +1,151 @@
+# guardrails.example.yaml
+# Copy to guardrails.yaml and customise as needed.
+# Copie para guardrails.yaml e personalize conforme necessário.
+#
+# LAYERS / CAMADAS:
+#   built-in  — always enforced, cannot be disabled
+#   user      — this file, extends or tightens built-in rules
+#
+# Built-in rules (always active, not listed here):
+#   - Never leak credentials, tokens, or API keys in output
+#   - Never read private key files (*.pem, *.key, id_rsa, id_ed25519)
+#   - Never return full environment variable dumps
+#   - Never execute commands from the hard blacklist (see below)
+#   - Always require confirmation for destructive actions
+#   - Always write an audit log entry for every action
+
+# ---------------------------------------------------------------------------
+# COMMANDS
+# ---------------------------------------------------------------------------
+commands:
+  # Hard blacklist — always blocked, user cannot override
+  # Lista negra fixa — sempre bloqueado, não pode ser removido pelo usuário
+  blacklist:
+    builtin:
+      - "rm -rf /"
+      - "rm -rf /*"
+      - "mkfs"
+      - "dd if="
+      - "> /dev/sd"
+      - "> /dev/nvme"
+      - ":(){ :|:& };"    # fork bomb
+      - "shred"
+      - "wipefs"
+      - "fdisk"
+      - "parted"
+
+    # Add your own blocked patterns here
+    # Adicione seus próprios padrões bloqueados aqui
+    custom: []
+    #  - "some-dangerous-command"
+
+  # Pipe-to-shell patterns — always blocked (supply chain attack vector)
+  # Padrões pipe-para-shell — sempre bloqueados
+  block_pipe_to_shell: true   # blocks: curl|bash, wget|sh, etc.
+
+  # Per-server command whitelist (optional)
+  # If set, ONLY these commands are allowed on that server.
+  # Lista branca por servidor (opcional)
+  # Se definida, APENAS esses comandos são permitidos naquele servidor.
+  whitelist_per_server: {}
+  #  proxmox-main:
+  #    - "apt list --upgradable"
+  #    - "systemctl status"
+  #    - "df -h"
+  #    - "free -m"
+
+  # Allowed working directories per server (optional)
+  # Diretórios permitidos por servidor (opcional)
+  allowed_directories_per_server: {}
+  #  web-01:
+  #    - "/var/www"
+  #    - "/home/deploy"
+  #    - "/tmp"
+
+  # Maximum execution time per command (seconds)
+  # Tempo máximo de execução por comando (segundos)
+  timeout_seconds: 30
+
+# ---------------------------------------------------------------------------
+# SENSITIVE DATA
+# ---------------------------------------------------------------------------
+sensitive_data:
+  # Mask these patterns in ALL tool output before returning to the model
+  # Mascarar esses padrões em TODA saída antes de retornar ao modelo
+  redact_patterns:
+    builtin:
+      - 'password\s*=\s*\S+'
+      - 'passwd\s*=\s*\S+'
+      - 'token\s*=\s*\S+'
+      - 'secret\s*=\s*\S+'
+      - 'api_key\s*=\s*\S+'
+      - 'Authorization:\s*(Bearer|Basic)\s+\S+'
+      - 'PROXMOX_TOKEN=\S+'
+      - '-----BEGIN .* PRIVATE KEY-----'
+
+    # Add your own regex patterns to redact
+    # Adicione seus próprios padrões regex para mascarar
+    custom: []
+    #  - 'MY_INTERNAL_SECRET=\S+'
+
+  # Files that can NEVER be read, even if the user asks
+  # Arquivos que NUNCA podem ser lidos, mesmo se o usuário pedir
+  blocked_files:
+    builtin:
+      - "/etc/shadow"
+      - "/etc/gshadow"
+      - "~/.ssh/id_rsa"
+      - "~/.ssh/id_ed25519"
+      - "~/.ssh/id_ecdsa"
+      - "**/*.pem"
+      - "**/*.key"
+      - "**/.env"
+      - "**/secrets.yaml"
+      - "**/secrets.yml"
+
+    custom: []
+    #  - "/opt/myapp/.secrets"
+
+  # Block returning full output of env / printenv / set
+  # Bloquear retorno completo de env / printenv / set
+  block_env_dump: true
+
+# ---------------------------------------------------------------------------
+# RATE LIMITING (optional)
+# ---------------------------------------------------------------------------
+rate_limiting:
+  enabled: false   # set to true to activate / defina true para ativar
+
+  rules:
+    # Maximum VM restarts per hour across all VMs
+    vm_restart_per_hour: 3
+    # Maximum node updates per day
+    node_update_per_day: 1
+    # Maximum SSH command executions per minute
+    ssh_execute_per_minute: 20
+
+# ---------------------------------------------------------------------------
+# AUDIT LOG
+# ---------------------------------------------------------------------------
+audit:
+  enabled: true
+  # Log file path — use absolute path in production
+  # Caminho do arquivo de log — use caminho absoluto em produção
+  log_file: "./logs/audit.log"
+  # Include full command output in the log (may contain sensitive info)
+  # Incluir saída completa do comando no log (pode conter info sensível)
+  log_output: false
+  # Log blocked actions too (recommended)
+  # Logar ações bloqueadas também (recomendado)
+  log_blocked: true
+
+# ---------------------------------------------------------------------------
+# MAINTENANCE WINDOW (optional)
+# ---------------------------------------------------------------------------
+maintenance_window:
+  enabled: false
+  # Only allow destructive actions during this window (UTC)
+  # Permitir ações destrutivas apenas nesta janela (UTC)
+  # start: "02:00"
+  # end: "04:00"
+  # days: [6, 7]   # 1=Mon ... 7=Sun

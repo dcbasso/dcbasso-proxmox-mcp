@@ -1,0 +1,41 @@
+# Configs com dados reais — nunca commitar
+infra.yaml
+guardrails.yaml
+config/infra.yaml
+config/guardrails.yaml
+
+# Logs
+logs/
+*.log
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.Python
+pip-wheel-metadata/
+
+# Variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# IDE e ferramentas
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Claude Code
+.claude/
+
+# Coverage e testes
+.coverage
+htmlcov/
+.pytest_cache/

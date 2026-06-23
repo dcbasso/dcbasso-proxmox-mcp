@@ -1,0 +1,43 @@
+# infra.example.yaml
+# Copy this file to infra.yaml and fill in your values.
+# Copie este arquivo para infra.yaml e preencha com seus dados.
+
+mcp:
+  # Enable AI confirmation flow before destructive actions
+  # Ativa fluxo de confirmação por IA antes de ações destrutivas
+  require_confirmation: true
+
+  # Risk threshold to trigger confirmation: low | medium | high
+  # Nível de risco para acionar confirmação: low | medium | high
+  confirmation_threshold: medium
+
+servers:
+  proxmox-main:
+    host: 192.168.1.10
+    port: 22
+    user: root
+    auth: key                      # only 'key' is supported (no password)
+    key_path: ~/.ssh/id_rsa
+    tags: [proxmox, production]
+    description: "Main Proxmox server"
+    risk_level: high               # low | medium | high
+
+  # Add more servers as needed / Adicione mais servidores conforme necessário
+  # web-01:
+  #   host: 192.168.1.20
+  #   port: 22
+  #   user: deploy
+  #   auth: key
+  #   key_path: ~/.ssh/id_rsa
+  #   tags: [web, production]
+  #   description: "Web server 01"
+  #   risk_level: medium
+
+proxmox:
+  api_url: https://192.168.1.10:8006
+  # Create an API token in Proxmox UI: Datacenter > Permissions > API Tokens
+  # Crie um token na UI do Proxmox: Datacenter > Permissões > Tokens de API
+  token_id: claude@pam!mcp
+  token_secret: "${PROXMOX_TOKEN}"   # use env var or paste the secret here
+  verify_ssl: false
+  node: pve                          # your Proxmox node name / nome do seu node
