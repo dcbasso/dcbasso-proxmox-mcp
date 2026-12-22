@@ -1,4 +1,6 @@
-# Deploy — proxmox-mcp no Proxmox com Docker
+# Deploy com Docker
+
+> Outras opções: veja [README.md](README.md). Para homelab com Proxmox, o recomendado é [LXC](LXC.md).
 
 Guia para rodar o proxmox-mcp como container Docker no seu servidor Proxmox,
 exposto remotamente via Nginx Proxy Manager (NPM).
@@ -22,13 +24,14 @@ deploy/
 ├── Dockerfile                   # imagem do proxmox-mcp
 ├── docker-compose.example.yml   # template do compose
 ├── .env.example                 # template de variáveis de ambiente
-├── SETUP.md                     # este arquivo
+├── DOCKER.md                    # este arquivo
 │
 │   # Criados por você, nunca commitados:
 ├── docker-compose.yml
 ├── .env
 ├── infra.yaml
-└── guardrails.yaml
+├── guardrails.yaml
+└── logs/                        # audit log (criado no primeiro start)
 ```
 
 ---
@@ -95,6 +98,8 @@ proxmox:
 
 > **Atenção:** dentro do container, o SSH key está em `/root/.ssh/` (montado via volume).
 > Use esse caminho em `key_path`, não o caminho do host.
+
+O audit log vai para `deploy/logs/audit.log` no host (o `guardrails.yaml` usa `./logs/audit.log`, relativo a `/app` no container).
 
 ---
 

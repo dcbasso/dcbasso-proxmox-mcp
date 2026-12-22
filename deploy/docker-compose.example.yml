@@ -14,6 +14,7 @@ services:
       - ./infra.yaml:/app/infra.yaml:ro
       - ./guardrails.yaml:/app/guardrails.yaml:ro
       - ${SSH_KEY_PATH:-~/.ssh}:/root/.ssh:ro   # SSH keys for server access
+      - ./logs:/app/logs                        # audit log (log_file: ./logs/audit.log)
     healthcheck:
       # Server is up if it answers HTTP: 401 is expected when MCP_AUTH_TOKEN is set
       test: ["CMD", "python", "-c", "import urllib.request,urllib.error\ntry: urllib.request.urlopen('http://localhost:8080/sse', timeout=3)\nexcept urllib.error.HTTPError as e: raise SystemExit(0 if e.code == 401 else 1)\nexcept TimeoutError: pass"]

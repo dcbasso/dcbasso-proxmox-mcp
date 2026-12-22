@@ -1,0 +1,357 @@
+# Deploy em LXC no Proxmox (recomendado)
+
+O proxmox-mcp roda num container LXC próprio e sem privilégios, como serviço systemd, e fica exposto pelo Nginx Proxy Manager (NPM).
+
+> Outras opções: veja [README.md](README.md). Prefere Docker? Veja [DOCKER.md](DOCKER.md).
+
+**Por que um LXC próprio:** o serviço guarda chaves SSH de root e o token da API do Proxmox, e fica acessível pela internet. Num container só dele, uma falha em outro serviço (sites, containers da VM de apps) não alcança essas credenciais. Ele também usa pouca memória e entra no backup e nos snapshots do Proxmox.
+
+Os exemplos usam:
+
+| Item | Valor de exemplo |
+|---|---|
+| Host Proxmox | `192.168.1.10`, node `pve` |
+| LXC do proxmox-mcp | CT `120`, IP `192.168.1.30` |
+| NPM | `192.168.1.20` |
+| Domínio | `mcp.seudominio.com.br` |
+
+Troque pelos valores da sua rede.
+
+---
+
+## Arquitetura
+
+```
+claude.ai ──HTTPS──▶ NPM (192.168.1.20) ──HTTP:8080──▶ LXC proxmox-mcp (192.168.1.30)
+                                                          ├─ API Proxmox (:8006)
+                                                          └─ SSH → seus servidores
+```
+
+Arquivos dentro do LXC:
+
+| Caminho | Conteúdo | Dono / permissão |
+|---|---|---|
+| `/opt/proxmox-mcp/` | código (clone do repositório) + `.venv` | `root`, 755 |
+| `/etc/proxmox-mcp/infra.yaml` | servidores e API do Proxmox | `root:mcp`, 640 |
+| `/etc/proxmox-mcp/guardrails.yaml` | guardrails | `root:mcp`, 640 |
+| `/etc/proxmox-mcp/proxmox-mcp.env` | `MCP_AUTH_TOKEN` e `PROXMOX_TOKEN` | `root:mcp`, 640 |
+| `/etc/proxmox-mcp/ssh/id_ed25519` | chave SSH exclusiva do serviço | `mcp`, 600 |
+| `/var/log/proxmox-mcp/audit.log` | audit log | `mcp` |
+
+O serviço roda como o usuário `mcp`, que não tem shell nem sudo.
+
+---
+
+## Passo 1: Criar o LXC (no host Proxmox)
+
+Pelo shell do host Proxmox:
+
+```bash
+# Baixar o template Debian 12
+pveam update
+pveam available --section system | grep debian-12
+pveam download local debian-12-standard_12.7-1_amd64.tar.zst   # use o nome que o comando acima listar
+
+# Criar o container
+pct create 120 local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst \
+  --hostname proxmox-mcp \
+  --unprivileged 1 \
+  --features nesting=1 \
+  --cores 1 \
+  --memory 512 \
+  --swap 256 \
+  --rootfs local-lvm:4 \
+  --net0 name=eth0,bridge=vmbr0,ip=192.168.1.30/24,gw=192.168.1.1 \
+  --nameserver 192.168.1.1 \
+  --onboot 1
+
+pct start 120
+pct enter 120
+```
+
+> `nesting=1` é o padrão do Proxmox para Debian 12 e permite o sandbox do systemd usado no Passo 7.
+> Pela interface web: **Create CT**, marque **Unprivileged container**, e use os mesmos valores.
+
+---
+
+## Passo 2: Instalar dependências e o usuário do serviço (no LXC)
+
+```bash
+apt update && apt full-upgrade -y
+apt install -y python3 python3-venv git openssh-client
+
+# Usuário de sistema, sem shell
+useradd --system --home-dir /var/lib/proxmox-mcp --create-home --shell /usr/sbin/nologin mcp
+
+mkdir -p /etc/proxmox-mcp/ssh /var/log/proxmox-mcp
+chown mcp:mcp /var/log/proxmox-mcp
+```
+
+---
+
+## Passo 3: Instalar o proxmox-mcp
+
+```bash
+git clone https://github.com/dcbasso/dcbasso-proxmox-mcp /opt/proxmox-mcp
+python3 -m venv /opt/proxmox-mcp/.venv
+/opt/proxmox-mcp/.venv/bin/pip install --upgrade pip
+/opt/proxmox-mcp/.venv/bin/pip install /opt/proxmox-mcp
+
+/opt/proxmox-mcp/.venv/bin/proxmox-mcp --help   # deve listar --transport, --host, --port
+```
+
+---
+
+## Passo 4: Chave SSH exclusiva do serviço
+
+Gere uma chave **nova**, só para o proxmox-mcp. Não copie a sua chave pessoal: assim você pode revogar o acesso do serviço sem afetar mais nada.
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "proxmox-mcp@lxc" -f /etc/proxmox-mcp/ssh/id_ed25519
+chown -R mcp:mcp /etc/proxmox-mcp/ssh
+chmod 700 /etc/proxmox-mcp/ssh
+chmod 600 /etc/proxmox-mcp/ssh/id_ed25519
+
+cat /etc/proxmox-mcp/ssh/id_ed25519.pub
+```
+
+Em **cada servidor** do `infra.yaml`, adicione a chave pública ao `~/.ssh/authorized_keys` do usuário configurado. Para que ela só funcione a partir do LXC, coloque `from=` na frente:
+
+```
+from="192.168.1.30" ssh-ed25519 AAAA... proxmox-mcp@lxc
+```
+
+Teste a partir do LXC:
+
+```bash
+ssh -i /etc/proxmox-mcp/ssh/id_ed25519 -p 22 root@192.168.1.10 hostname
+```
+
+---
+
+## Passo 5: Configuração
+
+```bash
+cp /opt/proxmox-mcp/config/infra.example.yaml      /etc/proxmox-mcp/infra.yaml
+cp /opt/proxmox-mcp/config/guardrails.example.yaml /etc/proxmox-mcp/guardrails.yaml
+cp /opt/proxmox-mcp/deploy/lxc/proxmox-mcp.env.example /etc/proxmox-mcp/proxmox-mcp.env
+```
+
+### `infra.yaml`
+
+Em todos os servidores, `key_path` aponta para a chave do Passo 4. O token fica como `${PROXMOX_TOKEN}`, que é lido do arquivo `.env`:
+
+```yaml
+servers:
+  proxmox-main:
+    host: 192.168.1.10
+    port: 22
+    user: root
+    auth: key
+    key_path: /etc/proxmox-mcp/ssh/id_ed25519
+    tags: [proxmox]
+    description: "Main Proxmox server"
+    risk_level: high
+
+proxmox:
+  api_url: https://192.168.1.10:8006
+  token_id: agent@pam!mcp-token        # veja SETUP.md → Step 3
+  token_secret: "${PROXMOX_TOKEN}"     # não escreva o token aqui
+  verify_ssl: false
+  node: pve
+```
+
+### `guardrails.yaml`
+
+Mude o caminho do audit log para um caminho absoluto:
+
+```yaml
+audit:
+  log_file: "/var/log/proxmox-mcp/audit.log"
+```
+
+### `proxmox-mcp.env`
+
+```bash
+openssl rand -hex 32     # gere o MCP_AUTH_TOKEN e guarde no seu gerenciador de senhas
+nano /etc/proxmox-mcp/proxmox-mcp.env
+```
+
+```env
+MCP_AUTH_TOKEN=valor-gerado-acima
+PROXMOX_TOKEN=secret-do-token-da-api-proxmox
+```
+
+### Permissões
+
+```bash
+chown root:mcp /etc/proxmox-mcp /etc/proxmox-mcp/*.yaml /etc/proxmox-mcp/proxmox-mcp.env
+chmod 750 /etc/proxmox-mcp
+chmod 640 /etc/proxmox-mcp/*.yaml /etc/proxmox-mcp/proxmox-mcp.env
+```
+
+---
+
+## Passo 6: Teste manual
+
+```bash
+set -a; . /etc/proxmox-mcp/proxmox-mcp.env; set +a
+runuser -u mcp -- env MCP_AUTH_TOKEN="$MCP_AUTH_TOKEN" PROXMOX_TOKEN="$PROXMOX_TOKEN" \
+  /opt/proxmox-mcp/.venv/bin/proxmox-mcp \
+  --config /etc/proxmox-mcp/infra.yaml --guardrails /etc/proxmox-mcp/guardrails.yaml \
+  --transport sse --port 8080
+```
+
+Em outro terminal (`pct enter 120`):
+
+```bash
+curl -i http://localhost:8080/sse                    # espera 401
+curl -iN -m 3 -H "Authorization: Bearer $MCP_AUTH_TOKEN" http://localhost:8080/sse
+# espera 200 e "event: endpoint"
+```
+
+Pare o teste com `Ctrl+C`.
+
+---
+
+## Passo 7: Serviço systemd
+
+```bash
+cp /opt/proxmox-mcp/deploy/lxc/proxmox-mcp.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now proxmox-mcp
+systemctl status proxmox-mcp
+journalctl -u proxmox-mcp -f
+```
+
+Saída esperada no journal:
+
+```
+🔐 Auth enabled — Bearer token required
+🚀 proxmox-mcp SSE server listening on http://0.0.0.0:8080/sse
+```
+
+> Se o serviço falhar com `status=226/NAMESPACE`, o container não permite o sandbox do systemd. Ative `nesting=1` no LXC ou comente as linhas de hardening na unit.
+
+---
+
+## Passo 8: Nginx Proxy Manager
+
+Crie um **Proxy Host**:
+
+| Campo | Valor |
+|---|---|
+| Domain Names | `mcp.seudominio.com.br` |
+| Scheme | `http` |
+| Forward Hostname/IP | `192.168.1.30` |
+| Forward Port | `8080` |
+| SSL | Ativar, Let's Encrypt, Force SSL |
+
+Em **Advanced → Custom Nginx Configuration** (obrigatório para SSE):
+
+```nginx
+proxy_read_timeout 3600s;
+proxy_send_timeout 3600s;
+proxy_buffering off;
+proxy_cache off;
+```
+
+Teste de fora:
+
+```bash
+curl -i https://mcp.seudominio.com.br/sse    # espera 401
+```
+
+---
+
+## Passo 9: claude.ai
+
+1. **claude.ai → Settings → Integrations → MCP Servers → Add MCP Server**
+2. **URL:** `https://mcp.seudominio.com.br/sse`
+3. **Authentication:** Bearer Token, com o valor de `MCP_AUTH_TOKEN`
+4. Salve e abra uma conversa nova
+
+Peça algo só de leitura para testar, por exemplo "qual o status do node do Proxmox?". Confira no LXC:
+
+```bash
+tail -f /var/log/proxmox-mcp/audit.log
+```
+
+---
+
+## Passo 10 (opcional): Firewall do Proxmox
+
+O token já protege o serviço. Com o firewall, só o NPM consegue chegar na porta 8080.
+
+> **Cuidado:** as regras do CT só funcionam com o firewall do **Datacenter** ligado. Antes de ligar o do Datacenter, confirme que existem regras liberando o acesso à interface (`8006`) e ao SSH do host a partir da sua rede, ou você pode perder o acesso ao Proxmox.
+
+Em **CT 120 → Firewall**:
+
+1. **Add**: Direction `in`, Action `ACCEPT`, Source `192.168.1.20`, Protocol `tcp`, Dest. port `8080`
+2. **Add**: Direction `in`, Action `ACCEPT`, Source `192.168.1.0/24`, Protocol `tcp`, Dest. port `22` (se usar SSH no CT)
+3. **Options → Input Policy**: `DROP`
+4. **Options → Firewall**: `Yes`
+
+---
+
+## Atualizar
+
+```bash
+pct enter 120
+cd /opt/proxmox-mcp
+git pull
+.venv/bin/pip install .
+systemctl restart proxmox-mcp
+journalctl -u proxmox-mcp -n 20
+```
+
+Faça um snapshot antes (`pct snapshot 120 antes-update`). Se der problema, volte com `pct rollback 120 antes-update`.
+
+---
+
+## Backup
+
+Inclua o CT 120 nos backups do Proxmox (**Datacenter → Backup**).
+
+> O backup contém a chave SSH e os tokens. Guarde-o num storage com acesso restrito.
+
+---
+
+## Revogar o acesso do serviço
+
+Se o LXC ou o token vazar:
+
+1. Remova a linha `proxmox-mcp@lxc` do `authorized_keys` de cada servidor.
+2. Apague o token da API em **Datacenter → Permissions → API Tokens**.
+3. Gere um `MCP_AUTH_TOKEN` novo e troque no claude.ai.
+
+---
+
+## Troubleshooting
+
+### `systemctl status` mostra `failed`
+
+```bash
+journalctl -u proxmox-mcp -n 50 --no-pager
+```
+
+Causas comuns:
+- `infra.yaml` inválido ou `PROXMOX_TOKEN` vazio no `.env`
+- Permissão: o usuário `mcp` precisa ler `/etc/proxmox-mcp/*` e escrever em `/var/log/proxmox-mcp`
+- `status=226/NAMESPACE`: veja a nota do Passo 7
+
+### 401 no claude.ai
+
+O token no claude.ai é diferente do `MCP_AUTH_TOKEN`. Confira os dois sem espaços extras e reinicie o serviço depois de editar o `.env`.
+
+### SSE desconecta logo
+
+Faltam os timeouts no NPM (Passo 8).
+
+### Não conecta por SSH nos servidores
+
+```bash
+runuser -u mcp -- ssh -i /etc/proxmox-mcp/ssh/id_ed25519 -p 22 root@192.168.1.10 hostname
+```
+
+Se pedir senha, a chave pública não está no `authorized_keys` do servidor, ou o `from=` não bate com o IP do LXC.

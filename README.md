@@ -212,7 +212,9 @@ The endpoint is `http://<host>:8080/sse`. Put it behind a TLS reverse proxy befo
 
 Full guides:
 - [SETUP.md → Remote access via HTTP/SSE](SETUP.md#remote-access-via-httpsse-claudeai-web): reverse proxy, claude.ai, systemd
-- [deploy/SETUP.md](deploy/SETUP.md): running with Docker Compose (in Portuguese)
+- [deploy/](deploy/README.md): remote deploy guides in Portuguese
+  - [LXC on Proxmox + systemd](deploy/LXC.md) (recommended)
+  - [Docker Compose](deploy/DOCKER.md)
 
 ### Docker
 
@@ -258,10 +260,13 @@ proxmox-mcp/
 │   ├── infra.example.yaml       # Template config
 │   └── guardrails.example.yaml  # Template guardrails
 ├── deploy/
+│   ├── README.md                # Deploy options (pt-BR)
+│   ├── LXC.md                   # LXC + systemd guide (recommended)
+│   ├── DOCKER.md                # Docker Compose guide
+│   ├── lxc/                     # systemd unit + env example
 │   ├── Dockerfile               # Container image (SSE transport)
 │   ├── docker-compose.example.yml
-│   ├── .env.example
-│   └── SETUP.md                 # Docker deploy guide (pt-BR)
+│   └── .env.example
 ├── src/proxmox_mcp/
 │   ├── server.py                # MCP server entrypoint
 │   ├── config.py                # Config loader (Pydantic)

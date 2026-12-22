@@ -10,7 +10,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - **HTTP/SSE transport** — `--transport sse`, `--host` and `--port` flags for remote access (e.g. claude.ai); stdio remains the default
 - **Bearer token auth** (`auth.py`) — when `MCP_AUTH_TOKEN` is set, every SSE request must present it; token is compared in constant time
-- **Docker deployment** (`deploy/`) — Dockerfile, example compose file, `.env.example` and a Portuguese setup guide
+- **LXC deployment** (`deploy/LXC.md`, recommended) — dedicated unprivileged LXC with a hardened systemd unit, a service-only SSH key and an env file
+- **Docker deployment** (`deploy/DOCKER.md`) — Dockerfile, example compose file and `.env.example`; audit log persisted in `deploy/logs/`
+- `deploy/README.md` — compares the deploy options (guides in Portuguese)
 - `http:` section in `config/infra.example.yaml`
 - SETUP.md: remote access guide (Nginx Proxy Manager, claude.ai, systemd)
 - README: usage for SSE transport and Docker

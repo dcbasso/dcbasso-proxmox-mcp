@@ -48,6 +48,7 @@ deploy/.env
 deploy/infra.yaml
 deploy/guardrails.yaml
 deploy/docker-compose.yml
+deploy/lxc/*.env
 deploy/*.yaml
 deploy/*.yml
 !deploy/*.example.yml
