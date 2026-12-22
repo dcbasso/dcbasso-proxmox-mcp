@@ -1,0 +1,18 @@
+# Keep local environment and build noise out of the Docker build context
+.git
+.githooks
+.venv
+.claude
+**/__pycache__
+.pytest_cache
+logs
+plans
+certs
+config/infra.yaml
+config/guardrails.yaml
+deploy/.env
+deploy/*.yaml
+deploy/docker-compose.yml
+*.local*
+*.pem
+*.key

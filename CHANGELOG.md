@@ -18,6 +18,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - `.gitignore` now also covers non-example deploy YAMLs, certificates, keys and `*.local*` files
+- Pin `mcp<2`: mcp 2.x renamed `FastMCP` and breaks the server
+
+### Fixed
+- Docker image failed to build (missing `README.md`/`LICENSE`); added `.dockerignore`
+- Docker healthcheck treated the expected 401 as unhealthy when auth is enabled
 
 ---
 

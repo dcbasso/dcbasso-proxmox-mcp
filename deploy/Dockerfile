@@ -3,9 +3,9 @@ FROM python:3.12-slim
 WORKDIR /app
 
 # Install dependencies first (layer cache)
-COPY pyproject.toml .
+COPY pyproject.toml README.md LICENSE ./
 COPY src/ src/
-RUN pip install --no-cache-dir -e .
+RUN pip install --no-cache-dir .
 
 # Config files are mounted at runtime — not baked into the image
 # Volumes expected:
