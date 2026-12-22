@@ -436,7 +436,7 @@ MCP client (Claude Code)
 mcp.yourdomain.com  ← Nginx Proxy Manager (TLS termination)
     │  HTTP
     ▼
-proxmox-mcp --transport sse  (running on your server :8080)
+proxmox-mcp --transport http  (running on your server :8080, /mcp + /sse)
     ├─ Proxmox REST API
     └─ SSH → your servers
 ```
@@ -465,7 +465,7 @@ source ~/.bashrc
 proxmox-mcp \
   --config infra.yaml \
   --guardrails guardrails.yaml \
-  --transport sse \
+  --transport http \
   --host 0.0.0.0 \
   --port 8080
 ```
@@ -474,7 +474,7 @@ Expected output:
 
 ```
 🔐 Auth enabled — Bearer token required
-🚀 proxmox-mcp SSE server listening on http://0.0.0.0:8080/sse
+🚀 proxmox-mcp http server listening on http://0.0.0.0:8080/mcp (+ /sse)
 ```
 
 If `MCP_AUTH_TOKEN` is not set, the server starts with a warning and no auth — do not expose this to the internet without a token.
@@ -520,7 +520,7 @@ claude.ai custom connectors cannot send a static token; they use OAuth. proxmox-
 2. Add to the service environment:
 
    ```bash
-   MCP_PUBLIC_URL=https://mcp.yourdomain.com      # site root, no /sse
+   MCP_PUBLIC_URL=https://mcp.yourdomain.com      # site root, no /mcp or /sse
    MCP_OWNER_PASSWORD_HASH=scrypt:...             # from oauth_setup.py
    MCP_TOTP_SECRET=...                            # from oauth_setup.py
    # MCP_OAUTH_STATE=/var/lib/proxmox-mcp/oauth.json   (default)
@@ -528,7 +528,7 @@ claude.ai custom connectors cannot send a static token; they use OAuth. proxmox-
 
    All three set = OAuth on; all empty = off (1.1.0 behaviour). Partially set = the server refuses to start.
 3. Restart and check `https://mcp.yourdomain.com/.well-known/oauth-authorization-server` returns 200.
-4. claude.ai → Settings → Connectors → *Add custom connector* → `https://mcp.yourdomain.com/sse`, then log in on the page that opens.
+4. claude.ai → Settings → Connectors → *Add custom connector* → `https://mcp.yourdomain.com/mcp` (claude.ai needs the streamable HTTP endpoint, so run with `--transport http`). It detects OAuth with automatic registration (DCR); keep those defaults and log in on the page that opens.
 
 How it is protected:
 - Only claude.ai callback URLs may register (`MCP_OAUTH_REDIRECT_URIS` to change). Authorization code + PKCE.
@@ -555,7 +555,7 @@ Environment=PROXMOX_TOKEN=your-proxmox-api-token
 ExecStart=/path/to/.venv/bin/proxmox-mcp \
     --config /path/to/infra.yaml \
     --guardrails /path/to/guardrails.yaml \
-    --transport sse \
+    --transport http \
     --host 0.0.0.0 \
     --port 8080
 Restart=on-failure

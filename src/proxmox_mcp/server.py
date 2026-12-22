@@ -67,6 +67,21 @@ def build_server(
     return server
 
 
+def build_http_app(server: FastMCP):
+    """
+    Streamable HTTP app at /mcp that also serves the legacy SSE endpoints
+    (/sse + /messages/), so claude.ai (/mcp) and older clients such as a
+    Claude Code entry registered with --transport sse keep working together.
+    The SSE routes carry the same auth wrapper as /mcp.
+    """
+    app = server.streamable_http_app()
+    legacy = {server.settings.sse_path, server.settings.message_path.rstrip("/")}
+    for route in server.sse_app().routes:
+        if getattr(route, "path", None) in legacy:
+            app.router.routes.append(route)
+    return app
+
+
 async def _run(
     config_path: str,
     guardrails_path: str | None,
@@ -84,8 +99,8 @@ async def _run(
     # HTTP transports (sse or streamable http)
     import uvicorn
 
-    app = server.sse_app() if transport == "sse" else server.streamable_http_app()
-    endpoint = "/sse" if transport == "sse" else "/mcp"
+    app = server.sse_app() if transport == "sse" else build_http_app(server)
+    endpoint = "/sse" if transport == "sse" else "/mcp (+ /sse)"
 
     auth_token = load_auth_token()
     if server.settings.auth is not None:
@@ -133,8 +148,8 @@ def main() -> None:
         "--transport",
         choices=["stdio", "sse", "http"],
         default="stdio",
-        help="Transport mode: stdio (local, default), sse or http "
-        "(streamable HTTP at /mcp) for remote access",
+        help="Transport mode: stdio (local, default), sse (/sse only) or http "
+        "(streamable HTTP at /mcp, plus /sse for older clients) for remote access",
     )
     parser.add_argument(
         "--host",

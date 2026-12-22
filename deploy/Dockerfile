@@ -18,4 +18,4 @@ COPY scripts/oauth_setup.py scripts/
 EXPOSE 8080
 
 ENTRYPOINT ["proxmox-mcp"]
-CMD ["--config", "/app/infra.yaml", "--guardrails", "/app/guardrails.yaml", "--transport", "sse", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["--config", "/app/infra.yaml", "--guardrails", "/app/guardrails.yaml", "--transport", "http", "--host", "0.0.0.0", "--port", "8080"]

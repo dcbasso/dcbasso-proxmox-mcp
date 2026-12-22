@@ -15,12 +15,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - The static `MCP_AUTH_TOKEN` is still accepted alongside OAuth (Claude Code `--header`)
   - Turned on by `MCP_PUBLIC_URL` + `MCP_OWNER_PASSWORD_HASH` + `MCP_TOTP_SECRET`; a partial configuration stops the server at startup
 - `scripts/oauth_setup.py`: hidden password prompt, TOTP secret with optional terminal QR code, checks one code before printing the env lines
-- `--transport http` (streamable HTTP at `/mcp`); `scripts/check_sse.py` accepts `/mcp` URLs
+- `--transport http`: streamable HTTP at `/mcp` **plus** the legacy `/sse` endpoints in the same server, so claude.ai (`/mcp`) and Claude Code entries using `/sse` work together. `scripts/check_sse.py` accepts `/mcp` URLs
 - `tests/test_oauth.py`: end-to-end tests of the flow, PKCE, refresh rotation, revoke, expiry, lockout, TOTP replay, HTML escaping and persistence
 - Pre-commit hook blocks `oauth.json`, `data/` and real TOTP secrets / password hashes
 
 ### Changed
 - Requires `mcp>=1.25,<2`
+- systemd unit and Docker image now run `--transport http` (claude.ai probes the URL with POST and rejects `/sse`, which answers 405)
 - Docker: `./data` volume for the token store; `oauth_setup.py` is in the image
 - Docs: LXC/Docker/SETUP guides cover claude.ai via OAuth
 

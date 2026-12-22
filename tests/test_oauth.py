@@ -320,3 +320,26 @@ def test_no_secrets_in_login_html():
     body = _login_form("req", "c").body.decode()
     assert SECRET not in body and "scrypt" not in body
     assert re.search(r'name="totp"', body)
+
+
+async def test_http_app_also_serves_legacy_sse_with_auth(tmp_path):
+    from proxmox_mcp.server import build_http_app
+
+    env = OAuthEnv(public_url=ISSUER, password_hash=PW_HASH, totp_secret=SECRET,
+                   state_path=str(tmp_path / "oauth.json"))
+    provider = OwnerOAuthProvider(env, static_token=STATIC)
+    server = FastMCP(
+        "test", host="0.0.0.0",
+        auth=AuthSettings(issuer_url=ISSUER, resource_server_url=ISSUER + "/mcp",
+                          client_registration_options=ClientRegistrationOptions(enabled=True)),
+        auth_server_provider=provider,
+    )
+    app = build_http_app(server)
+    paths = [getattr(r, "path", None) for r in app.router.routes]
+    assert "/mcp" in paths and "/sse" in paths and "/messages" in paths
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url=ISSUER) as client:
+            assert (await client.get("/sse")).status_code == 401
+            assert (await client.post("/messages/?session_id=x", json={})).status_code == 401
+            assert (await mcp_call(client, None)).status_code == 401

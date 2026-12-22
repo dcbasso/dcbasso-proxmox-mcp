@@ -212,7 +212,7 @@ set -a; . /etc/proxmox-mcp/proxmox-mcp.env; set +a
 runuser -u mcp -- env MCP_AUTH_TOKEN="$MCP_AUTH_TOKEN" PROXMOX_TOKEN="$PROXMOX_TOKEN" \
   /opt/proxmox-mcp/.venv/bin/proxmox-mcp \
   --config /etc/proxmox-mcp/infra.yaml --guardrails /etc/proxmox-mcp/guardrails.yaml \
-  --transport sse --port 8080
+  --transport http --port 8080
 ```
 
 Em outro terminal (`pct enter 120`):
@@ -248,7 +248,7 @@ Saída esperada no journal:
 
 ```
 🔐 Auth enabled — Bearer token required
-🚀 proxmox-mcp SSE server listening on http://0.0.0.0:8080/sse
+🚀 proxmox-mcp http server listening on http://0.0.0.0:8080/mcp (+ /sse)
 ```
 
 > Se o serviço falhar com `status=226/NAMESPACE`, o container não permite o sandbox do systemd. Ative `nesting=1` no LXC ou comente as linhas de hardening na unit.
@@ -315,7 +315,7 @@ O claude.ai não aceita token fixo: ele usa OAuth. O proxmox-mcp tem um login pr
 
    Ele pede a senha duas vezes (mínimo 12 caracteres), mostra a chave para o app autenticador (Google Authenticator, Aegis, Bitwarden...), confere um código e imprime duas linhas: `MCP_OWNER_PASSWORD_HASH=...` e `MCP_TOTP_SECRET=...`. Para ver um QR code no terminal, rode antes `/opt/proxmox-mcp/.venv/bin/pip install qrcode`.
 
-2. **Cole no env** (`mcedit /etc/proxmox-mcp/proxmox-mcp.env`, F2 salva, F10 sai) as duas linhas e a URL pública, **sem** `/sse`:
+2. **Cole no env** (`mcedit /etc/proxmox-mcp/proxmox-mcp.env`, F2 salva, F10 sai) as duas linhas e a URL pública, **sem** `/mcp` nem `/sse`:
 
    ```bash
    MCP_PUBLIC_URL=https://mcp.seudominio.com.br
@@ -331,7 +331,12 @@ O claude.ai não aceita token fixo: ele usa OAuth. O proxmox-mcp tem um login pr
    curl -s -o /dev/null -w "%{http_code}\n" https://mcp.seudominio.com.br/.well-known/oauth-authorization-server   # espera 200
    ```
 
-4. **No claude.ai:** Settings → Connectors → *Add custom connector*, URL `https://mcp.seudominio.com.br/sse`. Ele abre a página de login do proxmox-mcp: digite a senha e o código do app → **Autorizar**.
+4. **No claude.ai:** Settings → Connectors → *Add custom connector*, URL `https://mcp.seudominio.com.br/mcp`.
+   - Use **`/mcp`**, não `/sse`: o claude.ai testa a URL com POST, e o `/sse` responde 405 ("Não foi possível encontrar um servidor MCP nesta URL"). O serviço precisa rodar com `--transport http` (o padrão do `proxmox-mcp.service` desde a 1.2.0), que atende `/mcp` e também `/sse`.
+   - Ele detecta **OAuth** com **Registro automático (DCR)**. Mantenha assim, sem cabeçalho extra, e clique em **Adicionar** → **Conectar**.
+   - Abre a página de login do proxmox-mcp: digite a senha e o código do app → **Autorizar**.
+
+   > O diálogo também tem "Adicionar cabeçalho extra", onde daria para pôr o `MCP_AUTH_TOKEN` fixo. Prefira o OAuth: o token fixo não expira e ficaria guardado no claude.ai, enquanto o OAuth exige senha + TOTP, expira em 1 h e pode ser revogado sem mexer no Claude Code.
 
 > Só aprove o login quando **você mesmo** acabou de clicar em conectar. Se alguém te mandar um link `/login?req=...`, não use: seria a conta da outra pessoa ganhando acesso.
 
@@ -416,10 +421,14 @@ Causas comuns:
 
 O token enviado pelo cliente é diferente do `MCP_AUTH_TOKEN`. Confira os dois sem espaços extras e reinicie o serviço depois de editar o `.env`.
 
+### claude.ai: "Não foi possível encontrar um servidor MCP nesta URL"
+
+A URL está com `/sse` ou o serviço roda com `--transport sse`. Use `https://mcp.seudominio.com.br/mcp` e confira que o `ExecStart` do `proxmox-mcp.service` tem `--transport http` (depois de editar: `systemctl daemon-reload && systemctl restart proxmox-mcp`).
+
 ### claude.ai: "Sem resposta desta URL"
 
 - `curl https://mcp.seudominio.com.br/.well-known/oauth-authorization-server` deve dar 200. Se der 401, o OAuth está desligado: confira as 3 variáveis no env e `journalctl -u proxmox-mcp` (com configuração pela metade o serviço nem sobe e diz o que falta).
-- `MCP_PUBLIC_URL` tem que ser exatamente o domínio público, com `https://` e sem `/sse`.
+- `MCP_PUBLIC_URL` tem que ser exatamente o domínio público, com `https://` e sem `/mcp` nem `/sse`.
 
 ### Login: "Muitas tentativas erradas"
 
