@@ -12,7 +12,7 @@ staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
 
 # 1. Files that belong to your environment, never to the repo
-blocked_paths='(^|/)(infra|guardrails)\.ya?ml$|(^|/)\.env(\..*)?$|^deploy/docker-compose\.ya?ml$|(^|/)(certs|logs|plans)/|\.(pem|key|crt|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)(\.pub)?$|(^|/)audit\.log$'
+blocked_paths='(^|/)(infra|guardrails)\.ya?ml$|(^|/)\.env(\..*)?$|^deploy/docker-compose\.ya?ml$|(^|/)(certs|logs|plans|data)/|\.(pem|key|crt|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)(\.pub)?$|(^|/)(audit\.log|oauth\.json)$'
 allowed_paths='\.example(\.[a-z]+)?$|(^|/)\.env\.example$'
 
 while IFS= read -r f; do
@@ -32,6 +32,11 @@ fi
 
 if echo "$added" | grep -qiE '(MCP_AUTH_TOKEN|PROXMOX_TOKEN|token_secret)[[:space:]]*[:=][[:space:]]*"?[0-9a-f-]{20,}'; then
   echo "🚫 pre-commit: a real token value is being committed."
+  fail=1
+fi
+
+if echo "$added" | grep -qE 'MCP_TOTP_SECRET[[:space:]]*[:=][[:space:]]*"?[A-Z2-7]{16,}|scrypt:[0-9]+:[0-9]+:[0-9]+:[A-Za-z0-9_-]{16,}:'; then
+  echo "🚫 pre-commit: an OAuth secret (TOTP secret or password hash) is being committed."
   fail=1
 fi
 

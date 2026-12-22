@@ -436,7 +436,7 @@ MCP client (Claude Code)
 mcp.yourdomain.com  ← Nginx Proxy Manager (TLS termination)
     │  HTTP
     ▼
-proxmox-mcp --transport sse  (running on your server :8080)
+proxmox-mcp --transport http  (running on your server :8080, /mcp + /sse)
     ├─ Proxmox REST API
     └─ SSH → your servers
 ```
@@ -465,7 +465,7 @@ source ~/.bashrc
 proxmox-mcp \
   --config infra.yaml \
   --guardrails guardrails.yaml \
-  --transport sse \
+  --transport http \
   --host 0.0.0.0 \
   --port 8080
 ```
@@ -474,7 +474,7 @@ Expected output:
 
 ```
 🔐 Auth enabled — Bearer token required
-🚀 proxmox-mcp SSE server listening on http://0.0.0.0:8080/sse
+🚀 proxmox-mcp http server listening on http://0.0.0.0:8080/mcp (+ /sse)
 ```
 
 If `MCP_AUTH_TOKEN` is not set, the server starts with a warning and no auth — do not expose this to the internet without a token.
@@ -507,7 +507,35 @@ claude mcp add --transport sse proxmox-remote https://mcp.yourdomain.com/sse \
 
 Or smoke-test without a client: `python scripts/check_sse.py https://mcp.yourdomain.com/sse --ssh`.
 
-> **claude.ai is not supported yet.** Its custom connectors only accept servers with no auth or with OAuth; there is no field for a static Bearer token, so it reports "no response from this URL". Do not disable `MCP_AUTH_TOKEN` to work around it. OAuth support is planned for 1.2.0.
+### Step 5 — claude.ai (OAuth, v1.2.0+)
+
+claude.ai custom connectors cannot send a static token; they use OAuth. proxmox-mcp ships a single-owner OAuth server: every new claude.ai connection opens a `/login` page that only you can approve, with a **password and a TOTP code**.
+
+1. On the server, in your own terminal (the output contains secrets):
+
+   ```bash
+   .venv/bin/python scripts/oauth_setup.py
+   ```
+
+2. Add to the service environment:
+
+   ```bash
+   MCP_PUBLIC_URL=https://mcp.yourdomain.com      # site root, no /mcp or /sse
+   MCP_OWNER_PASSWORD_HASH=scrypt:...             # from oauth_setup.py
+   MCP_TOTP_SECRET=...                            # from oauth_setup.py
+   # MCP_OAUTH_STATE=/var/lib/proxmox-mcp/oauth.json   (default)
+   ```
+
+   All three set = OAuth on; all empty = off (1.1.0 behaviour). Partially set = the server refuses to start.
+3. Restart and check `https://mcp.yourdomain.com/.well-known/oauth-authorization-server` returns 200.
+4. claude.ai → Settings → Connectors → *Add custom connector* → `https://mcp.yourdomain.com/mcp` (claude.ai needs the streamable HTTP endpoint, so run with `--transport http`). It detects OAuth with automatic registration (DCR); keep those defaults and log in on the page that opens.
+
+How it is protected:
+- Only claude.ai callback URLs may register (`MCP_OAUTH_REDIRECT_URIS` to change). Authorization code + PKCE.
+- 5 failed logins in 15 min lock the login for 15 min. Each TOTP code works once. Every attempt is in the audit log (`"event": "auth"`).
+- Access tokens last 1 h, refresh tokens 30 days and rotate on use. Only SHA-256 hashes are stored, in a 0600 file. Delete it to log out every client.
+- The static `MCP_AUTH_TOKEN` keeps working alongside OAuth.
+- Only approve a login you started yourself: someone who sends you a `/login?req=...` link would get the access.
 
 ### Running as a systemd service
 
@@ -527,7 +555,7 @@ Environment=PROXMOX_TOKEN=your-proxmox-api-token
 ExecStart=/path/to/.venv/bin/proxmox-mcp \
     --config /path/to/infra.yaml \
     --guardrails /path/to/guardrails.yaml \
-    --transport sse \
+    --transport http \
     --host 0.0.0.0 \
     --port 8080
 Restart=on-failure

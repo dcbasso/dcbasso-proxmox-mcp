@@ -2,7 +2,7 @@
 # proxmox-mcp — SSE server inside a dedicated LXC. See deploy/LXC.md.
 
 [Unit]
-Description=proxmox-mcp SSE server
+Description=proxmox-mcp MCP server (HTTP: /mcp + /sse)
 Wants=network-online.target
 After=network-online.target
 
@@ -15,7 +15,7 @@ WorkingDirectory=/var/lib/proxmox-mcp
 ExecStart=/opt/proxmox-mcp/.venv/bin/proxmox-mcp \
     --config /etc/proxmox-mcp/infra.yaml \
     --guardrails /etc/proxmox-mcp/guardrails.yaml \
-    --transport sse \
+    --transport http \
     --host 0.0.0.0 \
     --port 8080
 Restart=on-failure

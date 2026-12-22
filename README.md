@@ -199,10 +199,10 @@ export MCP_AUTH_TOKEN="$(openssl rand -hex 32)"   # clients must send it as a Be
 export PROXMOX_TOKEN="your-proxmox-token-secret"
 
 proxmox-mcp --config ./infra.yaml --guardrails ./guardrails.yaml \
-  --transport sse --host 0.0.0.0 --port 8080
+  --transport http --host 0.0.0.0 --port 8080
 ```
 
-The endpoint is `http://<host>:8080/sse`. Put it behind a TLS reverse proxy before exposing it to the internet, and never run it without `MCP_AUTH_TOKEN` outside your LAN.
+Endpoints: `http://<host>:8080/mcp` (streamable HTTP, used by claude.ai) and `http://<host>:8080/sse` (legacy SSE, e.g. Claude Code with `--transport sse`). `--transport sse` serves `/sse` only. Put it behind a TLS reverse proxy before exposing it to the internet, and never run it without `MCP_AUTH_TOKEN` outside your LAN.
 
 Clients must send `Authorization: Bearer <token>`, e.g. Claude Code:
 
@@ -211,11 +211,11 @@ claude mcp add --transport sse proxmox-remote https://mcp.yourdomain.com/sse \
   --header "Authorization: Bearer $MCP_AUTH_TOKEN"
 ```
 
-> claude.ai custom connectors only support no auth or OAuth, so they cannot use the static token yet. OAuth support is planned for 1.2.0.
+> **claude.ai** custom connectors use OAuth instead of a static token. Set `MCP_PUBLIC_URL`, `MCP_OWNER_PASSWORD_HASH` and `MCP_TOTP_SECRET` (generate the last two with `scripts/oauth_setup.py`) and add `https://mcp.yourdomain.com/mcp` as a custom connector; you approve each connection on a login page with your password and a TOTP code. See [SETUP.md → claude.ai](SETUP.md#step-5--claudeai-oauth-v120).
 
 | Flag | Default | Description |
 |---|---|---|
-| `--transport` | `stdio` | `stdio` (local) or `sse` (HTTP remote access) |
+| `--transport` | `stdio` | `stdio` (local), `sse` (`/sse` only) or `http` (`/mcp` + `/sse`, recommended) for remote access |
 | `--host` | `0.0.0.0` | Bind address (SSE only) |
 | `--port` | `8080` | Port (SSE only) |
 
@@ -281,6 +281,7 @@ proxmox-mcp/
 │   ├── config.py                # Config loader (Pydantic)
 │   ├── agent.py                 # Security/confirmation agent
 │   ├── auth.py                  # Bearer token middleware (SSE)
+│   ├── oauth.py                 # single-owner OAuth for claude.ai (password + TOTP)
 │   ├── modules/
 │   │   ├── ssh.py               # SSH client (Paramiko)
 │   │   └── proxmox.py           # Proxmox REST API client

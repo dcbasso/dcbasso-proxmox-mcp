@@ -118,7 +118,7 @@ Saída esperada nos logs:
 
 ```
 🔐 Auth enabled — Bearer token required
-🚀 proxmox-mcp SSE server listening on http://0.0.0.0:8080/sse
+🚀 proxmox-mcp http server listening on http://0.0.0.0:8080/mcp (+ /sse)
 ```
 
 ---
@@ -152,14 +152,26 @@ proxy_cache off;
 
 ## Passo 7 — Conectar um cliente
 
-> **claude.ai (web e celular) ainda não funciona.** O conector personalizado do claude.ai só aceita servidor sem autenticação ou com OAuth: não há campo para token Bearer fixo. **Não** desligue o token para contornar. Suporte a OAuth está planejado para a versão 1.2.0.
-
-Use o Claude Code, com o token exportado no terminal:
+**Claude Code** (token fixo), com o token exportado no terminal:
 
 ```bash
 claude mcp add --transport sse proxmox-remoto https://mcp.seudominio.com.br/sse \
   --header "Authorization: Bearer $MCP_AUTH_TOKEN"
 ```
+
+**claude.ai, web e celular** (OAuth com senha + TOTP, v1.2.0+):
+
+1. Gere a senha e o TOTP no seu terminal (a saída tem segredos):
+
+   ```bash
+   docker compose run --rm --entrypoint python proxmox-mcp /app/scripts/oauth_setup.py
+   ```
+
+2. No `.env`, preencha `MCP_PUBLIC_URL=https://mcp.seudominio.com.br` (sem `/mcp` nem `/sse`) e as duas linhas que o script imprimiu.
+3. `docker compose up -d` e confira: `curl -s -o /dev/null -w "%{http_code}\n" https://mcp.seudominio.com.br/.well-known/oauth-authorization-server` deve dar 200.
+4. claude.ai → Settings → Connectors → *Add custom connector*, URL `https://mcp.seudominio.com.br/mcp` (com **/mcp**: o claude.ai não aceita o `/sse`). Ele detecta OAuth com registro automático (DCR): mantenha assim e clique em Adicionar. Na página de login, digite a senha e o código do app.
+
+Só aprove o login quando você mesmo acabou de clicar em conectar. Os tokens ficam em `./data/oauth.json` (só hashes). Para derrubar todas as sessões do claude.ai, apague esse arquivo e reinicie o container. Detalhes e troubleshooting: [LXC.md, Passo 9b](LXC.md#9b-claudeai-web-e-celular-oauth-v120).
 
 ---
 

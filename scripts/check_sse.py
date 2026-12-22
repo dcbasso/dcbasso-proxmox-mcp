@@ -1,5 +1,5 @@
 """
-check_sse.py — smoke test for a remote proxmox-mcp SSE server.
+check_sse.py — smoke test for a remote proxmox-mcp server (SSE or streamable HTTP).
 
 Connects with the Bearer token, lists the tools and runs read-only calls only.
 Nothing on the infrastructure is changed.
@@ -8,6 +8,7 @@ Usage:
     read -rs MCP_AUTH_TOKEN && export MCP_AUTH_TOKEN
     python scripts/check_sse.py http://192.168.1.30:8080/sse
     python scripts/check_sse.py http://192.168.1.30:8080/sse --ssh   # also runs `hostname` on every server
+    python scripts/check_sse.py http://192.168.1.30:8080/mcp         # --transport http (URL ends in /mcp)
 """
 
 from __future__ import annotations
@@ -18,7 +19,10 @@ import os
 import sys
 
 from mcp import ClientSession
+from contextlib import asynccontextmanager
+
 from mcp.client.sse import sse_client
+from mcp.client.streamable_http import streamablehttp_client
 
 READ_ONLY_CALLS = [
     ("ssh_list_servers", {}),
@@ -34,10 +38,20 @@ def _report(name: str, text: str, is_error: bool) -> bool:
     return failed
 
 
+@asynccontextmanager
+async def _connect(url: str, headers: dict[str, str]):
+    if url.rstrip("/").endswith("/mcp"):
+        async with streamablehttp_client(url, headers=headers) as (read, write, _):
+            yield read, write
+    else:
+        async with sse_client(url, headers=headers) as (read, write):
+            yield read, write
+
+
 async def main(url: str, token: str, ssh: bool = False) -> int:
     headers = {"Authorization": f"Bearer {token}"}
     failures = 0
-    async with sse_client(url, headers=headers) as (read, write):
+    async with _connect(url, headers) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = (await session.list_tools()).tools
