@@ -5,6 +5,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.1.0] - 2026-12-22
+
+### Added
+- **HTTP/SSE transport** — `--transport sse`, `--host` and `--port` flags for remote access (e.g. claude.ai); stdio remains the default
+- **Bearer token auth** (`auth.py`) — when `MCP_AUTH_TOKEN` is set, every SSE request must present it; token is compared in constant time
+- **LXC deployment** (`deploy/LXC.md`, recommended) — dedicated unprivileged LXC with a hardened systemd unit, a service-only SSH key and an env file
+- **Docker deployment** (`deploy/DOCKER.md`) — Dockerfile, example compose file and `.env.example`; audit log persisted in `deploy/logs/`
+- `deploy/README.md` — compares the deploy options (guides in Portuguese)
+- `scripts/check_sse.py` — smoke test for a remote SSE server (read-only calls)
+- `http:` section in `config/infra.example.yaml`
+- SETUP.md: remote access guide (Nginx Proxy Manager, claude.ai, systemd)
+- README: usage for SSE transport and Docker
+- **Pre-commit hook** (`.githooks/pre-commit`) — blocks local environment files, private keys, real tokens and private patterns from `.git/info/sensitive-patterns`
+
+### Changed
+- `.gitignore` now also covers non-example deploy YAMLs, certificates, keys and `*.local*` files
+- Pin `mcp<2`: mcp 2.x renamed `FastMCP` and breaks the server
+
+### Fixed
+- Docker image failed to build (missing `README.md`/`LICENSE`); added `.dockerignore`
+- Docker healthcheck treated the expected 401 as unhealthy when auth is enabled
+
+### Known limitations
+- claude.ai custom connectors cannot use the static Bearer token (they support only no auth or OAuth). Use Claude Code with `--header`. OAuth support is planned for 1.2.0.
+- Docs no longer claim claude.ai has a Bearer token field.
+
+---
+
 ## [1.0.1] - 2024-04-29
 
 ### Added

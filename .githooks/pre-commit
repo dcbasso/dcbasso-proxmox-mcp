@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# pre-commit — blocks local environment files and secrets from being committed.
+#
+# Enable once per clone:   git config core.hooksPath .githooks
+# Private patterns (your domain, real IPs, hostnames): one regex per line in
+#   .git/info/sensitive-patterns   (lives inside .git, never committed)
+
+set -euo pipefail
+
+fail=0
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+# 1. Files that belong to your environment, never to the repo
+blocked_paths='(^|/)(infra|guardrails)\.ya?ml$|(^|/)\.env(\..*)?$|^deploy/docker-compose\.ya?ml$|(^|/)(certs|logs|plans)/|\.(pem|key|crt|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)(\.pub)?$|(^|/)audit\.log$'
+allowed_paths='\.example(\.[a-z]+)?$|(^|/)\.env\.example$'
+
+while IFS= read -r f; do
+  if echo "$f" | grep -qE "$blocked_paths" && ! echo "$f" | grep -qE "$allowed_paths"; then
+    echo "🚫 pre-commit: '$f' is a local environment file — do not commit it."
+    fail=1
+  fi
+done <<< "$staged"
+
+# 2. Secrets in the added lines
+added=$(git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+[^+]' || true)
+
+if echo "$added" | grep -qE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----'; then
+  echo "🚫 pre-commit: a private key is being committed."
+  fail=1
+fi
+
+if echo "$added" | grep -qiE '(MCP_AUTH_TOKEN|PROXMOX_TOKEN|token_secret)[[:space:]]*[:=][[:space:]]*"?[0-9a-f-]{20,}'; then
+  echo "🚫 pre-commit: a real token value is being committed."
+  fail=1
+fi
+
+# 3. Your private patterns (domain, IPs, hostnames)
+patterns_file="$(git rev-parse --git-dir)/info/sensitive-patterns"
+if [ -f "$patterns_file" ]; then
+  while IFS= read -r pat; do
+    [[ -z "$pat" || "$pat" == \#* ]] && continue
+    if echo "$added" | grep -qiE -- "$pat"; then
+      echo "🚫 pre-commit: staged changes match a private pattern from .git/info/sensitive-patterns: '$pat'"
+      fail=1
+    fi
+  done < "$patterns_file"
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo
+  echo "Unstage with: git restore --staged <file>"
+  exit 1
+fi

@@ -420,3 +420,154 @@ ssh-copy-id -i ~/.ssh/id_rsa.pub root@192.168.1.10
 - Review `guardrails.yaml` and add custom rules for your environment
 - Add more servers under the `servers:` section in `infra.yaml`
 - Check `logs/audit.log` to see what actions have been executed
+
+---
+
+## Remote access via HTTP/SSE
+
+This section explains how to expose proxmox-mcp as a remote MCP server for MCP clients that can send a Bearer token, such as Claude Code.
+
+### Architecture
+
+```
+MCP client (Claude Code)
+    │  HTTPS
+    ▼
+mcp.yourdomain.com  ← Nginx Proxy Manager (TLS termination)
+    │  HTTP
+    ▼
+proxmox-mcp --transport sse  (running on your server :8080)
+    ├─ Proxmox REST API
+    └─ SSH → your servers
+```
+
+### Step 1 — Generate an auth token
+
+```bash
+# Generate a secure random token (32+ chars recommended)
+openssl rand -hex 32
+# Example output: a3f8c2e1d4b7...
+```
+
+Set it as an environment variable:
+
+```bash
+export MCP_AUTH_TOKEN="your-generated-token-here"
+
+# To make it permanent:
+echo 'export MCP_AUTH_TOKEN="your-generated-token-here"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+### Step 2 — Start the server in SSE mode
+
+```bash
+proxmox-mcp \
+  --config infra.yaml \
+  --guardrails guardrails.yaml \
+  --transport sse \
+  --host 0.0.0.0 \
+  --port 8080
+```
+
+Expected output:
+
+```
+🔐 Auth enabled — Bearer token required
+🚀 proxmox-mcp SSE server listening on http://0.0.0.0:8080/sse
+```
+
+If `MCP_AUTH_TOKEN` is not set, the server starts with a warning and no auth — do not expose this to the internet without a token.
+
+### Step 3 — Configure Nginx Proxy Manager
+
+In the NPM web UI, create a new **Proxy Host**:
+
+| Field | Value |
+|---|---|
+| Domain Names | `mcp.yourdomain.com` |
+| Scheme | `http` |
+| Forward Hostname | IP of the machine running proxmox-mcp |
+| Forward Port | `8080` |
+| SSL | Enable, Let's Encrypt |
+
+To serve multiple MCPs under one subdomain, add **Custom Locations**:
+
+| Location | Forward to |
+|---|---|
+| `/proxmox` | `http://192.168.1.10:8080` |
+| `/home` | `http://192.168.1.10:8081` |
+
+### Step 4 — Connect a client
+
+```bash
+claude mcp add --transport sse proxmox-remote https://mcp.yourdomain.com/sse \
+  --header "Authorization: Bearer $MCP_AUTH_TOKEN"
+```
+
+Or smoke-test without a client: `python scripts/check_sse.py https://mcp.yourdomain.com/sse --ssh`.
+
+> **claude.ai is not supported yet.** Its custom connectors only accept servers with no auth or with OAuth; there is no field for a static Bearer token, so it reports "no response from this URL". Do not disable `MCP_AUTH_TOKEN` to work around it. OAuth support is planned for 1.2.0.
+
+### Running as a systemd service
+
+Create `/etc/systemd/system/proxmox-mcp.service`:
+
+```ini
+[Unit]
+Description=proxmox-mcp SSE server
+After=network.target
+
+[Service]
+Type=simple
+User=your-user
+WorkingDirectory=/path/to/proxmox-mcp
+Environment=MCP_AUTH_TOKEN=your-generated-token-here
+Environment=PROXMOX_TOKEN=your-proxmox-api-token
+ExecStart=/path/to/.venv/bin/proxmox-mcp \
+    --config /path/to/infra.yaml \
+    --guardrails /path/to/guardrails.yaml \
+    --transport sse \
+    --host 0.0.0.0 \
+    --port 8080
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable proxmox-mcp
+sudo systemctl start proxmox-mcp
+sudo systemctl status proxmox-mcp
+```
+
+### Troubleshooting remote access
+
+**401 Unauthorized**
+
+The token sent by the client does not match `MCP_AUTH_TOKEN`. Re-check both values — they must be identical, no extra spaces.
+
+**Connection refused at the NPM level**
+
+Check that proxmox-mcp is running and listening on the expected port:
+
+```bash
+ss -tlnp | grep 8080
+```
+
+**SSE connection drops after a few seconds**
+
+Make sure NPM has proxy read timeout set to a high value (e.g. 3600s). SSE connections are long-lived.
+
+In NPM → Advanced → Custom Nginx Configuration:
+
+```nginx
+proxy_read_timeout 3600s;
+proxy_send_timeout 3600s;
+proxy_buffering off;
+```

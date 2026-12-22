@@ -66,8 +66,8 @@ pip install proxmox-mcp
 Or from source:
 
 ```bash
-git clone https://github.com/your-org/proxmox-mcp
-cd proxmox-mcp
+git clone https://github.com/dcbasso/dcbasso-proxmox-mcp
+cd dcbasso-proxmox-mcp
 pip install -e .
 ```
 
@@ -188,7 +188,73 @@ Set `confirmation_threshold` in `infra.yaml` to control sensitivity.
 ## Running from command line
 
 ```bash
-proxmox-mcp --config ./infra.yaml
+# Local (stdio) — used by Claude Desktop / Claude Code
+proxmox-mcp --config ./infra.yaml --guardrails ./guardrails.yaml
+```
+
+### Remote access (HTTP/SSE)
+
+```bash
+export MCP_AUTH_TOKEN="$(openssl rand -hex 32)"   # clients must send it as a Bearer token
+export PROXMOX_TOKEN="your-proxmox-token-secret"
+
+proxmox-mcp --config ./infra.yaml --guardrails ./guardrails.yaml \
+  --transport sse --host 0.0.0.0 --port 8080
+```
+
+The endpoint is `http://<host>:8080/sse`. Put it behind a TLS reverse proxy before exposing it to the internet, and never run it without `MCP_AUTH_TOKEN` outside your LAN.
+
+Clients must send `Authorization: Bearer <token>`, e.g. Claude Code:
+
+```bash
+claude mcp add --transport sse proxmox-remote https://mcp.yourdomain.com/sse \
+  --header "Authorization: Bearer $MCP_AUTH_TOKEN"
+```
+
+> claude.ai custom connectors only support no auth or OAuth, so they cannot use the static token yet. OAuth support is planned for 1.2.0.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--transport` | `stdio` | `stdio` (local) or `sse` (HTTP remote access) |
+| `--host` | `0.0.0.0` | Bind address (SSE only) |
+| `--port` | `8080` | Port (SSE only) |
+
+Full guides:
+- [SETUP.md → Remote access via HTTP/SSE](SETUP.md#remote-access-via-httpsse): reverse proxy, clients, systemd
+- [deploy/](deploy/README.md): remote deploy guides in Portuguese
+  - [LXC on Proxmox + systemd](deploy/LXC.md) (recommended)
+  - [Docker Compose](deploy/DOCKER.md)
+
+### Docker
+
+```bash
+cd deploy
+cp docker-compose.example.yml docker-compose.yml
+cp .env.example .env                                  # fill MCP_AUTH_TOKEN and PROXMOX_TOKEN
+cp ../config/infra.example.yaml infra.yaml
+cp ../config/guardrails.example.yaml guardrails.yaml
+docker compose up -d --build
+```
+
+---
+
+## Keeping your environment out of git
+
+Your real config (`infra.yaml`, `guardrails.yaml`, `.env`, `deploy/docker-compose.yml`), certificates, keys, logs and `plans/` are in `.gitignore`. Only the `*.example*` templates are committed.
+
+A pre-commit hook adds a second check. Enable it once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+It refuses a commit that stages environment files, private keys or real token values. To also block data only you know about (your domain, public IPs, hostnames), list them as regexes in `.git/info/sensitive-patterns`. That file lives inside `.git` and is never committed:
+
+```bash
+cat >> .git/info/sensitive-patterns <<'PATTERNS'
+mydomain\.com
+203\.0\.113\.
+PATTERNS
 ```
 
 ---
@@ -197,12 +263,24 @@ proxmox-mcp --config ./infra.yaml
 
 ```
 proxmox-mcp/
+├── .githooks/
+│   └── pre-commit               # Blocks environment files and secrets
 ├── config/
-│   └── infra.example.yaml       # Template config
+│   ├── infra.example.yaml       # Template config
+│   └── guardrails.example.yaml  # Template guardrails
+├── deploy/
+│   ├── README.md                # Deploy options (pt-BR)
+│   ├── LXC.md                   # LXC + systemd guide (recommended)
+│   ├── DOCKER.md                # Docker Compose guide
+│   ├── lxc/                     # systemd unit + env example
+│   ├── Dockerfile               # Container image (SSE transport)
+│   ├── docker-compose.example.yml
+│   └── .env.example
 ├── src/proxmox_mcp/
 │   ├── server.py                # MCP server entrypoint
 │   ├── config.py                # Config loader (Pydantic)
 │   ├── agent.py                 # Security/confirmation agent
+│   ├── auth.py                  # Bearer token middleware (SSE)
 │   ├── modules/
 │   │   ├── ssh.py               # SSH client (Paramiko)
 │   │   └── proxmox.py           # Proxmox REST API client

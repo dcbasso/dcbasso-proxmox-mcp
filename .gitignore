@@ -39,3 +39,32 @@ pip-wheel-metadata/
 .coverage
 htmlcov/
 .pytest_cache/
+
+# Planos locais
+plans/
+
+# Deploy — arquivos com dados reais (nunca commitar)
+deploy/.env
+deploy/infra.yaml
+deploy/guardrails.yaml
+deploy/docker-compose.yml
+deploy/lxc/*.env
+deploy/*.yaml
+deploy/*.yml
+!deploy/*.example.yml
+!deploy/*.example.yaml
+
+# Certificados e chaves do ambiente local
+certs/
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+
+# Arquivos locais genéricos
+*.local
+*.local.*
