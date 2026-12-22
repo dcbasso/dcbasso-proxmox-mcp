@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **LXC deployment** (`deploy/LXC.md`, recommended) — dedicated unprivileged LXC with a hardened systemd unit, a service-only SSH key and an env file
 - **Docker deployment** (`deploy/DOCKER.md`) — Dockerfile, example compose file and `.env.example`; audit log persisted in `deploy/logs/`
 - `deploy/README.md` — compares the deploy options (guides in Portuguese)
+- `scripts/check_sse.py` — smoke test for a remote SSE server (read-only calls)
 - `http:` section in `config/infra.example.yaml`
 - SETUP.md: remote access guide (Nginx Proxy Manager, claude.ai, systemd)
 - README: usage for SSE transport and Docker

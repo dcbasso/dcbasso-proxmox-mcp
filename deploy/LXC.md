@@ -78,7 +78,7 @@ pct enter 120
 
 ```bash
 apt update && apt full-upgrade -y
-apt install -y python3 python3-venv git openssh-client
+apt install -y python3 python3-venv git openssh-client mc
 
 # Usuário de sistema, sem shell
 useradd --system --home-dir /var/lib/proxmox-mcp --create-home --shell /usr/sbin/nologin mcp
@@ -115,7 +115,7 @@ chmod 600 /etc/proxmox-mcp/ssh/id_ed25519
 cat /etc/proxmox-mcp/ssh/id_ed25519.pub
 ```
 
-Em **cada servidor** do `infra.yaml`, adicione a chave pública ao `~/.ssh/authorized_keys` do usuário configurado. Para que ela só funcione a partir do LXC, coloque `from=` na frente:
+Em **cada servidor** do `infra.yaml`, adicione a chave pública ao `~/.ssh/authorized_keys` do usuário configurado. Antes, confira se o arquivo termina com quebra de linha. Se não terminar, a chave nova fica grudada na linha anterior e é ignorada. Para que ela só funcione a partir do LXC, coloque `from=` na frente:
 
 ```
 from="192.168.1.30" ssh-ed25519 AAAA... proxmox-mcp@lxc
@@ -155,11 +155,23 @@ servers:
 
 proxmox:
   api_url: https://192.168.1.10:8006
-  token_id: agent@pam!mcp-token        # veja SETUP.md → Step 3
+  token_id: agent@pam!mcp-lxc          # token próprio do LXC, veja abaixo
   token_secret: "${PROXMOX_TOKEN}"     # não escreva o token aqui
   verify_ssl: false
   node: pve
 ```
+
+### Token da API só para o LXC
+
+Crie um token próprio para o LXC, com papel limitado, em vez de reaproveitar um token de Administrator. No shell do **host Proxmox**:
+
+```bash
+pveum role add MCPOperator --privs "Sys.Audit,Sys.Modify,VM.Audit,VM.PowerMgmt,Datastore.Audit"
+pveum user token add agent@pam mcp-lxc --privsep 1 --comment "proxmox-mcp LXC"
+pveum acl modify / --tokens 'agent@pam!mcp-lxc' --roles MCPOperator
+```
+
+O `value` mostrado pelo segundo comando é o `PROXMOX_TOKEN`. Ele só aparece uma vez. O usuário `agent@pam` é o criado em [SETUP.md](../SETUP.md) → Step 3.
 
 ### `guardrails.yaml`
 
@@ -174,7 +186,7 @@ audit:
 
 ```bash
 openssl rand -hex 32     # gere o MCP_AUTH_TOKEN e guarde no seu gerenciador de senhas
-nano /etc/proxmox-mcp/proxmox-mcp.env
+mcedit /etc/proxmox-mcp/proxmox-mcp.env   # F2 salva, F10 sai
 ```
 
 ```env
@@ -195,6 +207,7 @@ chmod 640 /etc/proxmox-mcp/*.yaml /etc/proxmox-mcp/proxmox-mcp.env
 ## Passo 6: Teste manual
 
 ```bash
+cd /var/lib/proxmox-mcp      # o mcp lê ./.env da pasta atual; em /root o usuário mcp não tem acesso
 set -a; . /etc/proxmox-mcp/proxmox-mcp.env; set +a
 runuser -u mcp -- env MCP_AUTH_TOKEN="$MCP_AUTH_TOKEN" PROXMOX_TOKEN="$PROXMOX_TOKEN" \
   /opt/proxmox-mcp/.venv/bin/proxmox-mcp \
@@ -210,7 +223,14 @@ curl -iN -m 3 -H "Authorization: Bearer $MCP_AUTH_TOKEN" http://localhost:8080/s
 # espera 200 e "event: endpoint"
 ```
 
-Pare o teste com `Ctrl+C`.
+Teste completo a partir de outra máquina com o repositório (lista as ferramentas e faz 3 chamadas só de leitura):
+
+```bash
+read -rs MCP_AUTH_TOKEN && export MCP_AUTH_TOKEN   # cole só o valor (64 caracteres) e aperte Enter
+python scripts/check_sse.py http://192.168.1.30:8080/sse
+```
+
+Pare o teste com `Ctrl+C` (no terminal do servidor).
 
 ---
 
@@ -338,6 +358,7 @@ journalctl -u proxmox-mcp -n 50 --no-pager
 Causas comuns:
 - `infra.yaml` inválido ou `PROXMOX_TOKEN` vazio no `.env`
 - Permissão: o usuário `mcp` precisa ler `/etc/proxmox-mcp/*` e escrever em `/var/log/proxmox-mcp`
+- `PermissionError: ... '.env'` no teste manual: rode a partir de `/var/lib/proxmox-mcp` (Passo 6), não de `/root`
 - `status=226/NAMESPACE`: veja a nota do Passo 7
 
 ### 401 no claude.ai
