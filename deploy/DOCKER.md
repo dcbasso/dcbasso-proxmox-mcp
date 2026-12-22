@@ -150,17 +150,16 @@ proxy_cache off;
 
 ---
 
-## Passo 7 — Configurar no claude.ai
+## Passo 7 — Conectar um cliente
 
-1. Acesse **claude.ai → Settings → Integrations → MCP Servers**
-2. Clique em **Add MCP Server**
-3. Preencha:
-   - **URL:** `https://mcp.seudominio.com.br/sse`
-   - **Authentication:** Bearer Token
-   - **Token:** valor do `MCP_AUTH_TOKEN` no seu `.env`
-4. Salve e recarregue a página
+> **claude.ai (web e celular) ainda não funciona.** O conector personalizado do claude.ai só aceita servidor sem autenticação ou com OAuth: não há campo para token Bearer fixo. **Não** desligue o token para contornar. Suporte a OAuth está planejado para a versão 1.2.0.
 
-A partir daí, toda conversa nova no claude.ai terá acesso às ferramentas do proxmox-mcp.
+Use o Claude Code, com o token exportado no terminal:
+
+```bash
+claude mcp add --transport sse proxmox-remoto https://mcp.seudominio.com.br/sse \
+  --header "Authorization: Bearer $MCP_AUTH_TOKEN"
+```
 
 ---
 
@@ -194,9 +193,9 @@ docker inspect proxmox-mcp --format='{{.State.Health.Status}}'
 
 ## Troubleshooting
 
-### 401 no claude.ai
+### 401 no cliente
 
-O token no claude.ai não bate com `MCP_AUTH_TOKEN` no `.env`. Confira os dois valores sem espaços extras.
+O token enviado pelo cliente não bate com `MCP_AUTH_TOKEN` no `.env`. Confira os dois valores sem espaços extras.
 
 ### Container sai logo após subir
 

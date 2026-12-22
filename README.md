@@ -192,7 +192,7 @@ Set `confirmation_threshold` in `infra.yaml` to control sensitivity.
 proxmox-mcp --config ./infra.yaml --guardrails ./guardrails.yaml
 ```
 
-### Remote access (HTTP/SSE) — claude.ai web
+### Remote access (HTTP/SSE)
 
 ```bash
 export MCP_AUTH_TOKEN="$(openssl rand -hex 32)"   # clients must send it as a Bearer token
@@ -204,6 +204,15 @@ proxmox-mcp --config ./infra.yaml --guardrails ./guardrails.yaml \
 
 The endpoint is `http://<host>:8080/sse`. Put it behind a TLS reverse proxy before exposing it to the internet, and never run it without `MCP_AUTH_TOKEN` outside your LAN.
 
+Clients must send `Authorization: Bearer <token>`, e.g. Claude Code:
+
+```bash
+claude mcp add --transport sse proxmox-remote https://mcp.yourdomain.com/sse \
+  --header "Authorization: Bearer $MCP_AUTH_TOKEN"
+```
+
+> claude.ai custom connectors only support no auth or OAuth, so they cannot use the static token yet. OAuth support is planned for 1.2.0.
+
 | Flag | Default | Description |
 |---|---|---|
 | `--transport` | `stdio` | `stdio` (local) or `sse` (HTTP remote access) |
@@ -211,7 +220,7 @@ The endpoint is `http://<host>:8080/sse`. Put it behind a TLS reverse proxy befo
 | `--port` | `8080` | Port (SSE only) |
 
 Full guides:
-- [SETUP.md → Remote access via HTTP/SSE](SETUP.md#remote-access-via-httpsse-claudeai-web): reverse proxy, claude.ai, systemd
+- [SETUP.md → Remote access via HTTP/SSE](SETUP.md#remote-access-via-httpsse): reverse proxy, clients, systemd
 - [deploy/](deploy/README.md): remote deploy guides in Portuguese
   - [LXC on Proxmox + systemd](deploy/LXC.md) (recommended)
   - [Docker Compose](deploy/DOCKER.md)

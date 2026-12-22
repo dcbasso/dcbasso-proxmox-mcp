@@ -423,14 +423,14 @@ ssh-copy-id -i ~/.ssh/id_rsa.pub root@192.168.1.10
 
 ---
 
-## Remote access via HTTP/SSE (claude.ai web)
+## Remote access via HTTP/SSE
 
-This section explains how to expose proxmox-mcp as a remote MCP server so you can use it from claude.ai or any MCP-compatible web client.
+This section explains how to expose proxmox-mcp as a remote MCP server for MCP clients that can send a Bearer token, such as Claude Code.
 
 ### Architecture
 
 ```
-claude.ai (web)
+MCP client (Claude Code)
     │  HTTPS
     ▼
 mcp.yourdomain.com  ← Nginx Proxy Manager (TLS termination)
@@ -498,17 +498,16 @@ To serve multiple MCPs under one subdomain, add **Custom Locations**:
 | `/proxmox` | `http://192.168.1.10:8080` |
 | `/home` | `http://192.168.1.10:8081` |
 
-### Step 4 — Configure claude.ai
+### Step 4 — Connect a client
 
-1. Go to [claude.ai](https://claude.ai) → **Settings → Integrations → MCP Servers**
-2. Click **Add MCP Server**
-3. Fill in:
-   - **URL:** `https://mcp.yourdomain.com/sse`
-   - **Authentication:** Bearer Token
-   - **Token:** the value of your `MCP_AUTH_TOKEN`
-4. Save and reload
+```bash
+claude mcp add --transport sse proxmox-remote https://mcp.yourdomain.com/sse \
+  --header "Authorization: Bearer $MCP_AUTH_TOKEN"
+```
 
-Once connected, the proxmox-mcp tools are available in every new conversation on your account.
+Or smoke-test without a client: `python scripts/check_sse.py https://mcp.yourdomain.com/sse --ssh`.
+
+> **claude.ai is not supported yet.** Its custom connectors only accept servers with no auth or with OAuth; there is no field for a static Bearer token, so it reports "no response from this URL". Do not disable `MCP_AUTH_TOKEN` to work around it. OAuth support is planned for 1.2.0.
 
 ### Running as a systemd service
 
@@ -551,7 +550,7 @@ sudo systemctl status proxmox-mcp
 
 **401 Unauthorized**
 
-The token in claude.ai does not match `MCP_AUTH_TOKEN`. Re-check both values — they must be identical, no extra spaces.
+The token sent by the client does not match `MCP_AUTH_TOKEN`. Re-check both values — they must be identical, no extra spaces.
 
 **Connection refused at the NPM level**
 

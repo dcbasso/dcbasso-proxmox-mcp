@@ -27,6 +27,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Docker image failed to build (missing `README.md`/`LICENSE`); added `.dockerignore`
 - Docker healthcheck treated the expected 401 as unhealthy when auth is enabled
 
+### Known limitations
+- claude.ai custom connectors cannot use the static Bearer token (they support only no auth or OAuth). Use Claude Code with `--header`. OAuth support is planned for 1.2.0.
+- Docs no longer claim claude.ai has a Bearer token field.
+
 ---
 
 ## [1.0.1] - 2024-04-29

@@ -22,7 +22,7 @@ Troque pelos valores da sua rede.
 ## Arquitetura
 
 ```
-claude.ai ──HTTPS──▶ NPM (192.168.1.20) ──HTTP:8080──▶ LXC proxmox-mcp (192.168.1.30)
+Claude Code ──HTTPS──▶ NPM (192.168.1.20) ──HTTP:8080──▶ LXC proxmox-mcp (192.168.1.30)
                                                           ├─ API Proxmox (:8006)
                                                           └─ SSH → seus servidores
 ```
@@ -284,12 +284,22 @@ curl -i https://mcp.seudominio.com.br/sse    # espera 401
 
 ---
 
-## Passo 9: claude.ai
+## Passo 9: conectar um cliente
 
-1. **claude.ai → Settings → Integrations → MCP Servers → Add MCP Server**
-2. **URL:** `https://mcp.seudominio.com.br/sse`
-3. **Authentication:** Bearer Token, com o valor de `MCP_AUTH_TOKEN`
-4. Salve e abra uma conversa nova
+> **claude.ai (web e celular) ainda não funciona.** O conector personalizado do claude.ai só aceita servidor sem autenticação ou com OAuth: não há campo para token Bearer fixo. Com o `MCP_AUTH_TOKEN` ele responde "Sem resposta desta URL". **Não** desligue o token para contornar: o Proxmox ficaria aberto na internet. Suporte a OAuth está planejado para a versão 1.2.0.
+
+Use o Claude Code, que envia o cabeçalho. Com o token exportado no terminal (`read -rs MCP_AUTH_TOKEN && export MCP_AUTH_TOKEN`):
+
+```bash
+claude mcp add --transport sse proxmox-remoto https://mcp.seudominio.com.br/sse \
+  --header "Authorization: Bearer $MCP_AUTH_TOKEN"
+```
+
+Ou teste sem cliente nenhum, a partir do repositório:
+
+```bash
+.venv/bin/python scripts/check_sse.py https://mcp.seudominio.com.br/sse --ssh
+```
 
 Peça algo só de leitura para testar, por exemplo "qual o status do node do Proxmox?". Confira no LXC:
 
@@ -343,7 +353,7 @@ Se o LXC ou o token vazar:
 
 1. Remova a linha `proxmox-mcp@lxc` do `authorized_keys` de cada servidor.
 2. Apague o token da API em **Datacenter → Permissions → API Tokens**.
-3. Gere um `MCP_AUTH_TOKEN` novo e troque no claude.ai.
+3. Gere um `MCP_AUTH_TOKEN` novo e troque nos clientes (`claude mcp remove` e `add` de novo).
 
 ---
 
@@ -361,9 +371,9 @@ Causas comuns:
 - `PermissionError: ... '.env'` no teste manual: rode a partir de `/var/lib/proxmox-mcp` (Passo 6), não de `/root`
 - `status=226/NAMESPACE`: veja a nota do Passo 7
 
-### 401 no claude.ai
+### 401 no cliente
 
-O token no claude.ai é diferente do `MCP_AUTH_TOKEN`. Confira os dois sem espaços extras e reinicie o serviço depois de editar o `.env`.
+O token enviado pelo cliente é diferente do `MCP_AUTH_TOKEN`. Confira os dois sem espaços extras e reinicie o serviço depois de editar o `.env`.
 
 ### SSE desconecta logo
 
