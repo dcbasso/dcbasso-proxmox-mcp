@@ -11,6 +11,14 @@ mcp:
   # Nível de risco para acionar confirmação: low | medium | high
   confirmation_threshold: medium
 
+  # HTTP/SSE transport settings (only used with --transport sse)
+  # Configurações de transporte HTTP/SSE (apenas com --transport sse)
+  http:
+    host: "0.0.0.0"   # bind address
+    port: 8080         # port to listen on
+    # Set MCP_AUTH_TOKEN env var to enable Bearer token authentication
+    # export MCP_AUTH_TOKEN="your-long-random-secret"
+
 servers:
   proxmox-main:
     host: 192.168.1.10

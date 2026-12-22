@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.1.0] - 2026-12-22
+
+### Added
+- **HTTP/SSE transport** — `--transport sse`, `--host` and `--port` flags for remote access (e.g. claude.ai); stdio remains the default
+- **Bearer token auth** (`auth.py`) — when `MCP_AUTH_TOKEN` is set, every SSE request must present it; token is compared in constant time
+- **Docker deployment** (`deploy/`) — Dockerfile, example compose file, `.env.example` and a Portuguese setup guide
+- `http:` section in `config/infra.example.yaml`
+- SETUP.md: remote access guide (Nginx Proxy Manager, claude.ai, systemd)
+- README: usage for SSE transport and Docker
+- **Pre-commit hook** (`.githooks/pre-commit`) — blocks local environment files, private keys, real tokens and private patterns from `.git/info/sensitive-patterns`
+
+### Changed
+- `.gitignore` now also covers non-example deploy YAMLs, certificates, keys and `*.local*` files
+
+---
+
 ## [1.0.1] - 2024-04-29
 
 ### Added

@@ -170,7 +170,7 @@ This project uses [Semantic Versioning](https://semver.org):
 - Always update `CHANGELOG.md` and `pyproject.toml` version together.
 - Tag releases in git: `git tag v1.0.1`
 
-Current version: **1.0.1**
+Current version: **1.1.0**
 
 ---
 
