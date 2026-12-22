@@ -120,6 +120,16 @@ class AuditLogger:
         }
         self._write(record)
 
+    def log_auth(self, event: str, success: bool, **detail) -> None:
+        """Log an OAuth event: client registration, login attempt, token issue/revoke."""
+        record = {
+            "event": "auth",
+            "auth_event": event,
+            "success": success,
+            **self._sanitise_args(detail),
+        }
+        self._write(record)
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------

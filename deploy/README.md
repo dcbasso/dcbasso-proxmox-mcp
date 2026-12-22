@@ -1,6 +1,6 @@
 # Deploy remoto do proxmox-mcp
 
-Guias para rodar o proxmox-mcp como servidor remoto (transporte SSE), acessível pela internet através de um proxy reverso com HTTPS. Clientes suportados hoje: Claude Code (com `--header`). O claude.ai exige OAuth, planejado para a 1.2.0.
+Guias para rodar o proxmox-mcp como servidor remoto (transporte SSE), acessível pela internet através de um proxy reverso com HTTPS. Clientes: Claude Code (token fixo com `--header`) e claude.ai web/celular (OAuth com senha + TOTP, desde a 1.2.0).
 
 | Guia | Quando usar |
 |---|---|

@@ -63,6 +63,8 @@ AuditLogger  (src/proxmox_mcp/audit.py)
 | `agent.py` | ConfirmationAgent — risk classification and prompt generation. |
 | `guardrails.py` | GuardrailEngine — two-layer safety enforcement and output redaction. |
 | `audit.py` | AuditLogger — append-only structured event log. |
+| `auth.py` | Static Bearer token middleware for HTTP transports (no OAuth). |
+| `oauth.py` | Single-owner OAuth 2.1 provider (claude.ai): owner login with password + TOTP, token store. Security-critical. |
 | `modules/proxmox.py` | Proxmox REST API client (read + write operations). |
 | `modules/ssh.py` | SSH client using Paramiko (key-based auth only). |
 | `tools/proxmox_tools.py` | MCP tool definitions for Proxmox operations. |
@@ -170,7 +172,7 @@ This project uses [Semantic Versioning](https://semver.org):
 - Always update `CHANGELOG.md` and `pyproject.toml` version together.
 - Tag releases in git: `git tag v1.0.1`
 
-Current version: **1.1.0**
+Current version: **1.2.0**
 
 ---
 

@@ -211,11 +211,11 @@ claude mcp add --transport sse proxmox-remote https://mcp.yourdomain.com/sse \
   --header "Authorization: Bearer $MCP_AUTH_TOKEN"
 ```
 
-> claude.ai custom connectors only support no auth or OAuth, so they cannot use the static token yet. OAuth support is planned for 1.2.0.
+> **claude.ai** custom connectors use OAuth instead of a static token. Set `MCP_PUBLIC_URL`, `MCP_OWNER_PASSWORD_HASH` and `MCP_TOTP_SECRET` (generate the last two with `scripts/oauth_setup.py`) and you approve each connection on a login page with your password and a TOTP code. See [SETUP.md → claude.ai](SETUP.md#step-5--claudeai-oauth-v120).
 
 | Flag | Default | Description |
 |---|---|---|
-| `--transport` | `stdio` | `stdio` (local) or `sse` (HTTP remote access) |
+| `--transport` | `stdio` | `stdio` (local), `sse` (`/sse`) or `http` (streamable HTTP, `/mcp`) for remote access |
 | `--host` | `0.0.0.0` | Bind address (SSE only) |
 | `--port` | `8080` | Port (SSE only) |
 
@@ -281,6 +281,7 @@ proxmox-mcp/
 │   ├── config.py                # Config loader (Pydantic)
 │   ├── agent.py                 # Security/confirmation agent
 │   ├── auth.py                  # Bearer token middleware (SSE)
+│   ├── oauth.py                 # single-owner OAuth for claude.ai (password + TOTP)
 │   ├── modules/
 │   │   ├── ssh.py               # SSH client (Paramiko)
 │   │   └── proxmox.py           # Proxmox REST API client

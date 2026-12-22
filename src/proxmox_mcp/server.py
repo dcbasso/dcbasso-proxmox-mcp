@@ -1,5 +1,5 @@
 """
-server.py — MCP server entrypoint for proxmox-mcp v1.1.0
+server.py — MCP server entrypoint for proxmox-mcp v1.2.0
 """
 
 from __future__ import annotations
@@ -8,12 +8,18 @@ import argparse
 import asyncio
 import sys
 
+from mcp.server.auth.settings import (
+    AuthSettings,
+    ClientRegistrationOptions,
+    RevocationOptions,
+)
 from mcp.server.fastmcp import FastMCP
 
 from proxmox_mcp.agent import ConfirmationAgent
 from proxmox_mcp.audit import AuditLogger
 from proxmox_mcp.auth import StaticBearerMiddleware, load_auth_token
 from proxmox_mcp.config import load_config
+from proxmox_mcp.oauth import OAuthConfigError, OwnerOAuthProvider, load_oauth_env
 from proxmox_mcp.guardrails import GuardrailEngine, load_guardrails
 from proxmox_mcp.tools.proxmox_tools import register_proxmox_tools
 from proxmox_mcp.tools.ssh_tools import register_ssh_tools
@@ -24,6 +30,7 @@ def build_server(
     guardrails_path: str | None = None,
     host: str = "0.0.0.0",
     port: int = 8080,
+    transport: str = "stdio",
 ) -> FastMCP:
     config = load_config(config_path)
     user_guardrails = load_guardrails(guardrails_path)
@@ -32,7 +39,27 @@ def build_server(
     guardrails = GuardrailEngine(user_guardrails)
     audit = AuditLogger(user_guardrails.audit)
 
-    server = FastMCP("proxmox-mcp", host=host, port=port)
+    oauth_env = load_oauth_env() if transport != "stdio" else None
+    if oauth_env is None:
+        server = FastMCP("proxmox-mcp", host=host, port=port)
+    else:
+        provider = OwnerOAuthProvider(oauth_env, audit=audit, static_token=load_auth_token())
+        endpoint = "/mcp" if transport == "http" else "/sse"
+        server = FastMCP(
+            "proxmox-mcp",
+            host=host,
+            port=port,
+            auth=AuthSettings(
+                issuer_url=oauth_env.public_url,
+                resource_server_url=oauth_env.public_url + endpoint,
+                client_registration_options=ClientRegistrationOptions(enabled=True),
+                revocation_options=RevocationOptions(enabled=True),
+            ),
+            auth_server_provider=provider,
+        )
+        server.custom_route("/login", methods=["GET", "POST"], include_in_schema=False)(
+            provider.handle_login
+        )
 
     register_proxmox_tools(server, config, agent, guardrails, audit)
     register_ssh_tools(server, config, agent, guardrails, audit)
@@ -47,21 +74,31 @@ async def _run(
     host: str,
     port: int,
 ) -> None:
-    server = build_server(config_path, guardrails_path, host=host, port=port)
+    server = build_server(config_path, guardrails_path, host=host, port=port,
+                          transport=transport)
 
     if transport == "stdio":
         await server.run_stdio_async()
         return
 
-    # SSE transport — optionally enforce static Bearer token
+    # HTTP transports (sse or streamable http)
     import uvicorn
 
-    app = server.sse_app()
+    app = server.sse_app() if transport == "sse" else server.streamable_http_app()
+    endpoint = "/sse" if transport == "sse" else "/mcp"
 
     auth_token = load_auth_token()
-    if auth_token:
+    if server.settings.auth is not None:
+        # OAuth provider also accepts the static MCP_AUTH_TOKEN, if set.
+        print(
+            f"🔐 OAuth enabled (owner login with password + TOTP), issuer "
+            f"{server.settings.auth.issuer_url}"
+            + (" — static Bearer token also accepted" if auth_token else ""),
+            file=sys.stderr,
+        )
+    elif auth_token:
         app = StaticBearerMiddleware(app, token=auth_token)
-        print(f"🔐 Auth enabled — Bearer token required", file=sys.stderr)
+        print("🔐 Auth enabled — Bearer token required", file=sys.stderr)
     else:
         print(
             "⚠️  MCP_AUTH_TOKEN not set — running without authentication. "
@@ -69,7 +106,8 @@ async def _run(
             file=sys.stderr,
         )
 
-    print(f"🚀 proxmox-mcp SSE server listening on http://{host}:{port}/sse", file=sys.stderr)
+    print(f"🚀 proxmox-mcp {transport} server listening on http://{host}:{port}{endpoint}",
+          file=sys.stderr)
 
     config = uvicorn.Config(app, host=host, port=port, log_level="info")
     uvicorn_server = uvicorn.Server(config)
@@ -93,26 +131,27 @@ def main() -> None:
     )
     parser.add_argument(
         "--transport",
-        choices=["stdio", "sse"],
+        choices=["stdio", "sse", "http"],
         default="stdio",
-        help="Transport mode: stdio (local, default) or sse (HTTP remote access)",
+        help="Transport mode: stdio (local, default), sse or http "
+        "(streamable HTTP at /mcp) for remote access",
     )
     parser.add_argument(
         "--host",
         default="0.0.0.0",
-        help="Host to bind when using SSE transport (default: 0.0.0.0)",
+        help="Host to bind for sse/http transports (default: 0.0.0.0)",
     )
     parser.add_argument(
         "--port",
         type=int,
         default=8080,
-        help="Port to bind when using SSE transport (default: 8080)",
+        help="Port to bind for sse/http transports (default: 8080)",
     )
     args = parser.parse_args()
 
     try:
         asyncio.run(_run(args.config, args.guardrails, args.transport, args.host, args.port))
-    except FileNotFoundError as e:
+    except (FileNotFoundError, OAuthConfigError) as e:
         print(f"❌ {e}", file=sys.stderr)
         sys.exit(1)
     except KeyboardInterrupt:

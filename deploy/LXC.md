@@ -22,9 +22,9 @@ Troque pelos valores da sua rede.
 ## Arquitetura
 
 ```
-Claude Code ──HTTPS──▶ NPM (192.168.1.20) ──HTTP:8080──▶ LXC proxmox-mcp (192.168.1.30)
-                                                          ├─ API Proxmox (:8006)
-                                                          └─ SSH → seus servidores
+Claude Code / claude.ai ──HTTPS──▶ NPM (192.168.1.20) ──HTTP:8080──▶ LXC proxmox-mcp (192.168.1.30)
+                                                                     ├─ API Proxmox (:8006)
+                                                                     └─ SSH → seus servidores
 ```
 
 Arquivos dentro do LXC:
@@ -286,9 +286,11 @@ curl -i https://mcp.seudominio.com.br/sse    # espera 401
 
 ## Passo 9: conectar um cliente
 
-> **claude.ai (web e celular) ainda não funciona.** O conector personalizado do claude.ai só aceita servidor sem autenticação ou com OAuth: não há campo para token Bearer fixo. Com o `MCP_AUTH_TOKEN` ele responde "Sem resposta desta URL". **Não** desligue o token para contornar: o Proxmox ficaria aberto na internet. Suporte a OAuth está planejado para a versão 1.2.0.
+Os dois jeitos podem ficar ligados ao mesmo tempo.
 
-Use o Claude Code, que envia o cabeçalho. Com o token exportado no terminal (`read -rs MCP_AUTH_TOKEN && export MCP_AUTH_TOKEN`):
+### 9a. Claude Code (token fixo)
+
+O Claude Code envia o cabeçalho. Com o token exportado no terminal (`read -rs MCP_AUTH_TOKEN && export MCP_AUTH_TOKEN`):
 
 ```bash
 claude mcp add --transport sse proxmox-remoto https://mcp.seudominio.com.br/sse \
@@ -301,11 +303,49 @@ Ou teste sem cliente nenhum, a partir do repositório:
 .venv/bin/python scripts/check_sse.py https://mcp.seudominio.com.br/sse --ssh
 ```
 
-Peça algo só de leitura para testar, por exemplo "qual o status do node do Proxmox?". Confira no LXC:
+### 9b. claude.ai, web e celular (OAuth, v1.2.0+)
+
+O claude.ai não aceita token fixo: ele usa OAuth. O proxmox-mcp tem um login próprio, só para você, com **senha + código do autenticador (TOTP)**. Cada conexão nova do claude.ai abre essa página, e só você consegue aprovar.
+
+1. **Gere a senha e o TOTP**, no LXC, no seu terminal (a saída tem segredos: não cole em lugar nenhum):
+
+   ```bash
+   /opt/proxmox-mcp/.venv/bin/python /opt/proxmox-mcp/scripts/oauth_setup.py
+   ```
+
+   Ele pede a senha duas vezes (mínimo 12 caracteres), mostra a chave para o app autenticador (Google Authenticator, Aegis, Bitwarden...), confere um código e imprime duas linhas: `MCP_OWNER_PASSWORD_HASH=...` e `MCP_TOTP_SECRET=...`. Para ver um QR code no terminal, rode antes `/opt/proxmox-mcp/.venv/bin/pip install qrcode`.
+
+2. **Cole no env** (`mcedit /etc/proxmox-mcp/proxmox-mcp.env`, F2 salva, F10 sai) as duas linhas e a URL pública, **sem** `/sse`:
+
+   ```bash
+   MCP_PUBLIC_URL=https://mcp.seudominio.com.br
+   MCP_OWNER_PASSWORD_HASH=scrypt:...
+   MCP_TOTP_SECRET=...
+   ```
+
+3. **Reinicie e confira:**
+
+   ```bash
+   systemctl restart proxmox-mcp
+   journalctl -u proxmox-mcp -n 5 --no-pager            # espera "OAuth enabled"
+   curl -s -o /dev/null -w "%{http_code}\n" https://mcp.seudominio.com.br/.well-known/oauth-authorization-server   # espera 200
+   ```
+
+4. **No claude.ai:** Settings → Connectors → *Add custom connector*, URL `https://mcp.seudominio.com.br/sse`. Ele abre a página de login do proxmox-mcp: digite a senha e o código do app → **Autorizar**.
+
+> Só aprove o login quando **você mesmo** acabou de clicar em conectar. Se alguém te mandar um link `/login?req=...`, não use: seria a conta da outra pessoa ganhando acesso.
+
+O acesso dura 1 hora e é renovado sozinho por até 30 dias. Depois disso, o claude.ai pede o login de novo. Os tokens ficam em `/var/lib/proxmox-mcp/oauth.json` (só os hashes, permissão 600).
+
+### Teste
+
+Peça algo só de leitura, por exemplo "qual o status do node do Proxmox?". Confira no LXC:
 
 ```bash
 tail -f /var/log/proxmox-mcp/audit.log
 ```
+
+Os logins, registros de cliente e emissões de token aparecem como `"event": "auth"`.
 
 ---
 
@@ -354,6 +394,7 @@ Se o LXC ou o token vazar:
 1. Remova a linha `proxmox-mcp@lxc` do `authorized_keys` de cada servidor.
 2. Apague o token da API em **Datacenter → Permissions → API Tokens**.
 3. Gere um `MCP_AUTH_TOKEN` novo e troque nos clientes (`claude mcp remove` e `add` de novo).
+4. OAuth: apague `/var/lib/proxmox-mcp/oauth.json` e reinicie o serviço (derruba todas as sessões do claude.ai). Se a senha ou o celular com o autenticador vazaram, rode o `oauth_setup.py` de novo e troque as duas linhas no env.
 
 ---
 
@@ -374,6 +415,15 @@ Causas comuns:
 ### 401 no cliente
 
 O token enviado pelo cliente é diferente do `MCP_AUTH_TOKEN`. Confira os dois sem espaços extras e reinicie o serviço depois de editar o `.env`.
+
+### claude.ai: "Sem resposta desta URL"
+
+- `curl https://mcp.seudominio.com.br/.well-known/oauth-authorization-server` deve dar 200. Se der 401, o OAuth está desligado: confira as 3 variáveis no env e `journalctl -u proxmox-mcp` (com configuração pela metade o serviço nem sobe e diz o que falta).
+- `MCP_PUBLIC_URL` tem que ser exatamente o domínio público, com `https://` e sem `/sse`.
+
+### Login: "Muitas tentativas erradas"
+
+Depois de 5 erros em 15 minutos, o login fica bloqueado por 15 minutos (para todos). Se o código do app sempre falha, confira o relógio do celular e do LXC (`timedatectl`): o TOTP depende da hora certa. Cada código vale uma vez só.
 
 ### SSE desconecta logo
 

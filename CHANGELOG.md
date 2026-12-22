@@ -5,6 +5,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.2.0] - 2026-12-22
+
+### Added
+- **OAuth 2.1 for claude.ai** (`oauth.py`): single-owner authorization server on top of `mcp.server.auth` (discovery, dynamic client registration, authorization code + PKCE, refresh, revoke). Each new connection is approved on a `/login` page with the owner's **password (scrypt) and a TOTP code** (RFC 6238).
+  - Redirect URIs limited to claude.ai callbacks (`MCP_OAUTH_REDIRECT_URIS` to change), checked at registration and at /authorize
+  - Login lockout after 5 failures in 15 min; each TOTP code is accepted once; every auth event goes to the audit log (`"event": "auth"`)
+  - Access token 1 h, refresh token 30 days with rotation; only SHA-256 hashes are stored, in a 0600 file (`MCP_OAUTH_STATE`)
+  - The static `MCP_AUTH_TOKEN` is still accepted alongside OAuth (Claude Code `--header`)
+  - Turned on by `MCP_PUBLIC_URL` + `MCP_OWNER_PASSWORD_HASH` + `MCP_TOTP_SECRET`; a partial configuration stops the server at startup
+- `scripts/oauth_setup.py`: hidden password prompt, TOTP secret with optional terminal QR code, checks one code before printing the env lines
+- `--transport http` (streamable HTTP at `/mcp`); `scripts/check_sse.py` accepts `/mcp` URLs
+- `tests/test_oauth.py`: end-to-end tests of the flow, PKCE, refresh rotation, revoke, expiry, lockout, TOTP replay, HTML escaping and persistence
+- Pre-commit hook blocks `oauth.json`, `data/` and real TOTP secrets / password hashes
+
+### Changed
+- Requires `mcp>=1.25,<2`
+- Docker: `./data` volume for the token store; `oauth_setup.py` is in the image
+- Docs: LXC/Docker/SETUP guides cover claude.ai via OAuth
+
+### Fixed
+- 1.1.0 "Known limitations": claude.ai can now connect
+
+---
+
 ## [1.1.0] - 2026-12-22
 
 ### Added

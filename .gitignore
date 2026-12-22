@@ -6,6 +6,8 @@ config/guardrails.yaml
 
 # Logs
 logs/
+data/
+oauth.json
 *.log
 
 # Python
